@@ -1,0 +1,283 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"math"
+	"math/rand"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+	"upgrade-lan/internal/bot"
+	"upgrade-lan/internal/game"
+)
+
+type inferReq struct {
+	Obs      []float32      `json:"obs"`
+	Mask     [128]uint8     `json:"mask"`
+	CandFeat [128][]float32 `json:"cand_feat"`
+}
+
+type inferResp struct {
+	Logits     []float64 `json:"logits"`
+	ValueLogit float64   `json:"value_logit"`
+	Error      string    `json:"error"`
+}
+
+type inferClient struct {
+	cmd   *exec.Cmd
+	stdin io.WriteCloser
+	br    *bufio.Reader
+}
+
+func startInfer(python, script, model string, hidden int) (*inferClient, error) {
+	argv := []string{python}
+	if python == "py" {
+		argv = append(argv, "-3")
+	}
+	argv = append(argv, script, "--model", model, "--hidden", fmt.Sprint(hidden), "--cand_dim", fmt.Sprint(bot.CandidateFeatDim))
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = projectRoot()
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	br := bufio.NewReaderSize(stdout, 1<<20)
+	line, err := br.ReadString('\n')
+	if err != nil {
+		_ = cmd.Process.Kill()
+		return nil, err
+	}
+	if !strings.Contains(line, `"ready":`) {
+		_ = cmd.Process.Kill()
+		return nil, fmt.Errorf("infer not ready: %s", strings.TrimSpace(line))
+	}
+	return &inferClient{cmd: cmd, stdin: stdin, br: br}, nil
+}
+
+func (c *inferClient) Close() {
+	if c == nil {
+		return
+	}
+	_ = c.stdin.Close()
+	if c.cmd != nil && c.cmd.Process != nil {
+		_ = c.cmd.Process.Kill()
+	}
+	_, _ = c.cmd.ProcessState, c.cmd.Wait()
+}
+
+func (c *inferClient) Predict(obs []float32, mask [128]uint8, candFeat [128][]float32) (inferResp, error) {
+	var out inferResp
+	req := inferReq{Obs: obs, Mask: mask, CandFeat: candFeat}
+	b, _ := json.Marshal(req)
+	_, err := c.stdin.Write(append(b, '\n'))
+	if err != nil {
+		return out, err
+	}
+	line, err := c.br.ReadString('\n')
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal([]byte(line), &out); err != nil {
+		return out, err
+	}
+	if out.Error != "" {
+		return out, fmt.Errorf("%s", out.Error)
+	}
+	return out, nil
+}
+
+func main() {
+	var games int
+	var seed int64
+	var model string
+	var hidden int
+	var python string
+	flag.IntVar(&games, "games", 200, "")
+	flag.Int64Var(&seed, "seed", 0, "")
+	flag.StringVar(&model, "model", "models/policy_value.pt", "")
+	flag.IntVar(&hidden, "hidden", 256, "")
+	flag.StringVar(&python, "python", "", "")
+	flag.Parse()
+
+	if seed == 0 {
+		seed = time.Now().UnixNano()
+	}
+	rng := rand.New(rand.NewSource(seed))
+
+	py := python
+	if py == "" {
+		py = "python"
+		if _, err := exec.LookPath(py); err != nil {
+			py = "py"
+		}
+	}
+	inf, err := startInfer(py, filepath.Join("train", "infer.py"), model, hidden)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		os.Exit(2)
+	}
+	defer inf.Close()
+
+	baseline := bot.NewDecider(rng.Int63())
+
+	winA := evalMatchup(games, rng, baseline, inf, []int{0, 2})
+	winB := evalMatchup(games, rng, baseline, inf, []int{1, 3})
+	fmt.Printf("winrate model(seat0&2) vs baseline = %.3f (%d/%d)\n", winA.rate, winA.wins, winA.games)
+	fmt.Printf("winrate model(seat1&3) vs baseline = %.3f (%d/%d)\n", winB.rate, winB.wins, winB.games)
+	fmt.Printf("avg winrate = %.3f\n", (winA.rate+winB.rate)/2.0)
+}
+
+type winStat struct {
+	games int
+	wins  int
+	rate  float64
+}
+
+func evalMatchup(games int, rng *rand.Rand, baseline *bot.Decider, inf *inferClient, modelSeats []int) winStat {
+	isModel := func(seat int) bool {
+		for _, s := range modelSeats {
+			if s == seat {
+				return true
+			}
+		}
+		return false
+	}
+
+	uids := []string{"p0", "p1", "p2", "p3"}
+	wins := 0
+	for g := 0; g < games; g++ {
+		st := bot.NewSimState(fmt.Sprintf("eval-%d-%d", time.Now().UnixNano(), g))
+		for i := 0; i < 4; i++ {
+			st = bot.MustReduce(st, uids[i], game.EvSit, game.SitPayload{Seat: i})
+		}
+		for i := 0; i < 4; i++ {
+			st = bot.MustReduce(st, uids[i], game.EvReady, struct{}{})
+		}
+
+		for safety := 0; safety < 6000; safety++ {
+			if st.Phase == game.PhaseRoundSettle {
+				break
+			}
+			seat := bot.CurrentActor(st)
+			if st.Phase == game.PhasePlayTrick && isModel(seat) {
+				pol, ok := baseline.BuildPlayTrickPolicy(st, seat)
+				if !ok {
+					safety = 6000
+					break
+				}
+				obs := bot.EncodeObs(st, seat)
+				var cf [128][]float32
+				for i := 0; i < 128; i++ {
+					if pol.Mask[i] == 0 || pol.Cands[i] == nil {
+						continue
+					}
+					cf[i] = bot.BuildCandidateFeatures(st, seat, pol.Cands[i])
+				}
+				resp, err := inf.Predict(obs, pol.Mask, cf)
+				if err != nil || len(resp.Logits) != 128 {
+					safety = 6000
+					break
+				}
+				idx := sampleFromLogitsMasked(resp.Logits, pol.Mask, rng)
+				if idx < 0 || pol.Mask[idx] == 0 || pol.Cands[idx] == nil {
+					safety = 6000
+					break
+				}
+				st = bot.MustReduce(st, uids[seat], game.EvPlayCards, game.PlayCardsPayload{CardIDs: pol.Cands[idx]})
+				continue
+			}
+
+			typ, raw, ok := baseline.Decide(st, seat)
+			if !ok {
+				safety = 6000
+				break
+			}
+			ev, payload, perr := bot.ParseAction(typ, raw)
+			if perr != nil {
+				safety = 6000
+				break
+			}
+			st = bot.MustReduce(st, uids[seat], ev, payload)
+		}
+
+		if bot.WinningTeam(st) == st.Seats[modelSeats[0]].Team {
+			wins++
+		}
+		if (g+1)%50 == 0 {
+			fmt.Printf("match seats=%v games=%d/%d\n", modelSeats, g+1, games)
+		}
+	}
+
+	return winStat{games: games, wins: wins, rate: float64(wins) / float64(games)}
+}
+
+func sampleFromLogitsMasked(logits []float64, mask [128]uint8, rng *rand.Rand) int {
+	if rng == nil {
+		rng = rand.New(rand.NewSource(1))
+	}
+	maxv := -math.MaxFloat64
+	for i := 0; i < 128 && i < len(logits); i++ {
+		if mask[i] == 0 {
+			continue
+		}
+		if logits[i] > maxv {
+			maxv = logits[i]
+		}
+	}
+	if maxv == -math.MaxFloat64 {
+		return -1
+	}
+	sum := 0.0
+	tmp := make([]float64, 128)
+	for i := 0; i < 128 && i < len(logits); i++ {
+		if mask[i] == 0 {
+			continue
+		}
+		v := math.Exp(logits[i] - maxv)
+		tmp[i] = v
+		sum += v
+	}
+	if sum <= 0 {
+		return -1
+	}
+	r := rng.Float64() * sum
+	acc := 0.0
+	last := -1
+	for i := 0; i < 128; i++ {
+		if mask[i] == 0 {
+			continue
+		}
+		last = i
+		acc += tmp[i]
+		if r <= acc {
+			return i
+		}
+	}
+	return last
+}
+
+func projectRoot() string {
+	if wd, err := os.Getwd(); err == nil {
+		return wd
+	}
+	return "."
+}
+
+func init() {
+	_ = runtime.GOMAXPROCS(runtime.NumCPU())
+}
