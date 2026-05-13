@@ -13,6 +13,13 @@ import (
 	"upgrade-lan/internal/transport"
 )
 
+// WebSocketConfig WS 连接配置
+type WebSocketConfig struct {
+	ReadDeadline  time.Duration
+	WriteDeadline time.Duration
+	PingInterval  time.Duration
+}
+
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true }, // LAN demo
 }
@@ -20,13 +27,14 @@ var upgrader = websocket.Upgrader{
 type Envelope struct {
 	Type    string          `json:"type"`
 	Payload json.RawMessage `json:"payload"`
+	ReqId   string          `json:"reqId,omitempty"`
 }
 
 // Router ws 收到消息后交给上层（room.Manager）处理
 type Router interface {
 	OnConnect(c transport.Client)
 	OnDisconnect(c transport.Client)
-	OnMessage(c transport.Client, typ string, payload json.RawMessage)
+	OnMessage(c transport.Client, typ string, payload json.RawMessage, reqId string)
 }
 
 type Conn struct {
@@ -38,6 +46,8 @@ type Conn struct {
 
 	uid    string
 	roomID string
+
+	wsCfg WebSocketConfig
 }
 
 type HelloMsg struct {
@@ -75,7 +85,7 @@ func (c *Conn) Close() error {
 	return err
 }
 
-func ServeWS(hub *Hub, router Router, w http.ResponseWriter, r *http.Request) {
+func ServeWS(hub *Hub, router Router, cfg WebSocketConfig, w http.ResponseWriter, r *http.Request) {
 	wsConn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Println("upgrade:", err)
@@ -98,6 +108,7 @@ func ServeWS(hub *Hub, router Router, w http.ResponseWriter, r *http.Request) {
 		done:   make(chan struct{}),
 		uid:    uid,
 		roomID: roomID,
+		wsCfg:  cfg,
 	}
 
 	hub.register <- c
@@ -113,9 +124,9 @@ func ServeWS(hub *Hub, router Router, w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Conn) readLoop(router Router) {
-	_ = c.ws.SetReadDeadline(time.Now().Add(60 * time.Second))
+	_ = c.ws.SetReadDeadline(time.Now().Add(c.wsCfg.ReadDeadline))
 	c.ws.SetPongHandler(func(string) error {
-		_ = c.ws.SetReadDeadline(time.Now().Add(60 * time.Second))
+		_ = c.ws.SetReadDeadline(time.Now().Add(c.wsCfg.ReadDeadline))
 		return nil
 	})
 
@@ -141,25 +152,25 @@ func (c *Conn) readLoop(router Router) {
 			continue
 		}
 
-		router.OnMessage(c, env.Type, env.Payload)
+		router.OnMessage(c, env.Type, env.Payload, env.ReqId)
 	}
 }
 
 func (c *Conn) writeLoop() {
-	ticker := time.NewTicker(20 * time.Second)
+	ticker := time.NewTicker(c.wsCfg.PingInterval)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case msg := <-c.send:
-			_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_ = c.ws.SetWriteDeadline(time.Now().Add(c.wsCfg.WriteDeadline))
 			if err := c.ws.WriteMessage(websocket.TextMessage, msg); err != nil {
 				_ = c.Close()
 				return
 			}
 
 		case <-ticker.C:
-			_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_ = c.ws.SetWriteDeadline(time.Now().Add(c.wsCfg.WriteDeadline))
 			if err := c.ws.WriteMessage(websocket.PingMessage, nil); err != nil {
 				_ = c.Close()
 				return
