@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue'
+import { computed } from 'vue'
 import { useGameStore } from '../../../store/game'
+import { useSelection } from '../../../composables/useSelection'
 import CardItem from '../../common/CardItem.vue'
 
 type Card = {
@@ -9,54 +10,10 @@ type Card = {
   rank: string
 }
 
-const props = defineProps<{
-  selectedIds: number[]
-}>()
-
-const emit = defineEmits<{
-  (e: 'update:selectedIds', ids: number[]): void
-  (e: 'clear'): void
-}>()
-
 const game = useGameStore()
+const { selected, toggle } = useSelection()
+
 const hand = computed<Card[][]>(() => game.view?.myHand ?? [])
-const phase = computed(() => game.view?.phase)
-
-const selected = ref<Set<number>>(new Set(props.selectedIds))
-
-watch(
-    () => props.selectedIds,
-    (ids) => {
-      selected.value = new Set(ids)
-    }
-)
-
-function emitSelection() {
-  emit('update:selectedIds', Array.from(selected.value))
-}
-
-function toggle(id: number) {
-  if (selected.value.has(id)) selected.value.delete(id)
-  else selected.value.add(id)
-  emitSelection()
-}
-
-function clear() {
-  if (selected.value.size === 0) return
-  selected.value.clear()
-  emitSelection()
-  emit('clear')
-}
-
-// phase 变化 -> 清空
-watch(phase, () => clear())
-
-// 手牌总数变化 -> 清空
-const totalCount = computed(() =>
-    hand.value.reduce((sum, group) => sum + group.length, 0)
-)
-
-watch(totalCount, () => clear())
 </script>
 
 <template>
