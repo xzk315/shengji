@@ -4,8 +4,8 @@ import { useGameStore } from '../store/game'
 
 const game = useGameStore()
 
-const wsBase = ref('ws://192.168.1.105:8080/ws')  // 请替换为当前服务器的IP地址，我这里是192.168.1.109，监听的是8080端口
-const roomId = ref('room1')
+const wsBase = ref(import.meta.env.VITE_WS_URL || 'ws://localhost:8080/ws')
+const roomId = ref('solo')
 
 // 允许为空：为空则后端生成 anon-xxx
 const uid = ref(localStorage.getItem('uid') ?? '')
