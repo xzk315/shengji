@@ -4,15 +4,24 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
+	"time"
+	"upgrade-lan/internal/bot"
 	"upgrade-lan/internal/game"
 	"upgrade-lan/internal/game/rules"
 	"upgrade-lan/internal/transport"
 )
 
+// BotConfig Bot 行为配置
+type BotConfig struct {
+	ActionDelay time.Duration
+}
+
 type incoming struct {
-	c   transport.Client
-	typ string
-	raw json.RawMessage
+	c     transport.Client
+	typ   string
+	raw   json.RawMessage
+	reqId string
 }
 
 type Room struct {
@@ -24,9 +33,17 @@ type Room struct {
 
 	conns map[transport.Client]struct{}
 	state game.GameState
+
+	solo              bool
+	bot               *bot.Decider
+	botPendingVersion int64
+	botCfg            BotConfig
+
+	// 幂等去重：维护最近 reqId 缓存
+	reqIdCache map[string]struct{}
 }
 
-func NewRoom(id string) *Room {
+func NewRoom(id string, botCfg BotConfig) *Room {
 	st := game.GameState{
 		RoomID: id,
 		Phase:  game.PhaseLobby,
@@ -47,6 +64,7 @@ func NewRoom(id string) *Room {
 	st.CallPassMask = 0
 	st.CallMode = game.CallModeRace // 首局抢定主
 	st.BottomOwnerSeat = -1
+	st.WinnerTeam = -1
 	st.Trump.CallerSeat = -1
 
 	return &Room{
@@ -56,52 +74,95 @@ func NewRoom(id string) *Room {
 		inbox: make(chan incoming, 128),
 		conns: make(map[transport.Client]struct{}),
 		state: st,
+
+		solo: strings.HasPrefix(strings.ToLower(id), "solo"),
+		bot:  bot.NewDecider(time.Now().UnixNano()),
+
+		botCfg:      botCfg,
+		reqIdCache: make(map[string]struct{}),
 	}
 }
 
 func (r *Room) Join(c transport.Client)  { r.join <- c }
 func (r *Room) Leave(c transport.Client) { r.leave <- c }
 
-func (r *Room) Route(c transport.Client, typ string, raw json.RawMessage) {
-	r.inbox <- incoming{c: c, typ: typ, raw: raw}
+func (r *Room) Route(c transport.Client, typ string, raw json.RawMessage, reqId string) {
+	r.inbox <- incoming{c: c, typ: typ, raw: raw, reqId: reqId}
 }
 
 func (r *Room) Run() {
 	for {
-		select {
-		case c := <-r.join:
-			r.conns[c] = struct{}{}
-			// 若该 uid 已经坐下，标 online
-			for i := 0; i < 4; i++ {
-				if r.state.Seats[i].UID == c.UID() {
-					r.state.Seats[i].Online = true
+		func() {
+			// panic recover：防止单个事件处理崩溃整个 Room
+			defer func() {
+				if rec := recover(); rec != nil {
+					slog.Error("Room.Run panic recovered", "room", r.id, "panic", rec)
 				}
-			}
-			c.SendJSON(map[string]any{
-				"type": "hello",
-				"uid":  c.UID(),
-			})
-			r.broadcastSnapshot()
+			}()
 
-		case c := <-r.leave:
-			delete(r.conns, c)
-			for i := 0; i < 4; i++ {
-				if r.state.Seats[i].UID == c.UID() {
-					r.state.Seats[i].Online = false
-					r.state.Seats[i].Ready = false
+			select {
+			case c := <-r.join:
+				r.conns[c] = struct{}{}
+				// 若该 uid 已经坐下，标 online
+				for i := 0; i < 4; i++ {
+					if r.state.Seats[i].UID == c.UID() {
+						r.state.Seats[i].Online = true
+					}
 				}
-			}
-			r.state.Version++
-			r.broadcastSnapshot()
-			_ = c.Close()
+				if r.solo {
+					r.ensureSoloBots()
+				}
+				c.SendJSON(map[string]any{
+					"type": "hello",
+					"uid":  c.UID(),
+				})
+				r.broadcastSnapshot()
+				if r.solo {
+					r.maybeScheduleBot()
+				}
 
-		case msg := <-r.inbox:
-			r.handleEvent(msg.c, msg.typ, msg.raw)
-		}
+			case c := <-r.leave:
+				delete(r.conns, c)
+				for i := 0; i < 4; i++ {
+					if r.state.Seats[i].UID == c.UID() {
+						r.state.Seats[i].Online = false
+						// 只在 lobby 阶段才清除 ready，游戏进行中保留座位
+						if r.state.Phase == game.PhaseLobby {
+							r.state.Seats[i].Ready = false
+						}
+					}
+				}
+				r.state.Version++
+				if r.solo {
+					r.ensureSoloBots()
+				}
+				r.broadcastSnapshot()
+				if r.solo {
+					r.maybeScheduleBot()
+				}
+				_ = c.Close()
+
+			case msg := <-r.inbox:
+				r.handleEvent(msg.c, msg.typ, msg.raw, msg.reqId)
+			}
+		}()
 	}
 }
 
-func (r *Room) handleEvent(c transport.Client, typ string, raw json.RawMessage) {
+func (r *Room) handleEvent(c transport.Client, typ string, raw json.RawMessage, reqId string) {
+	// 幂等去重：如果 reqId 非空且已处理过，则忽略
+	if reqId != "" {
+		if _, dup := r.reqIdCache[reqId]; dup {
+			slog.Warn("duplicate reqId, ignoring", "reqId", reqId, "uid", c.UID(), "type", typ)
+			return
+		}
+		r.reqIdCache[reqId] = struct{}{}
+		// 限制缓存大小：超过 256 条则清空（简易策略）
+		if len(r.reqIdCache) > 256 {
+			r.reqIdCache = make(map[string]struct{})
+		}
+	}
+
 	evType, payload, err := ParseClientEvent(typ, raw)
 	if err != nil {
 		slog.Warn(err.Error())
@@ -123,7 +184,14 @@ func (r *Room) handleEvent(c transport.Client, typ string, raw json.RawMessage) 
 	}
 	if res.Changed {
 		r.state = res.State
+		if r.solo {
+			r.ensureSoloCallMode()
+			r.ensureSoloBots()
+		}
 		r.broadcastSnapshot()
+		if r.solo {
+			r.maybeScheduleBot()
+		}
 	}
 }
 
@@ -133,4 +201,154 @@ func (r *Room) broadcastSnapshot() {
 		snap := game.Snapshot{Type: "snapshot", State: view}
 		_ = c.SendJSON(snap)
 	}
+}
+
+func (r *Room) isBotUID(uid string) bool {
+	return strings.HasPrefix(uid, "bot:")
+}
+
+func (r *Room) findHumanSeat() (int, bool) {
+	for i := 0; i < 4; i++ {
+		uid := r.state.Seats[i].UID
+		if uid != "" && !r.isBotUID(uid) {
+			return i, true
+		}
+	}
+	return -1, false
+}
+
+func (r *Room) ensureSoloBots() {
+	if !r.solo {
+		return
+	}
+	if r.state.Phase != game.PhaseLobby {
+		return
+	}
+	_, ok := r.findHumanSeat()
+	if !ok {
+		for i := 0; i < 4; i++ {
+			if r.isBotUID(r.state.Seats[i].UID) {
+				r.state.Seats[i].UID = ""
+				r.state.Seats[i].Ready = false
+				r.state.Seats[i].Online = false
+			}
+		}
+		return
+	}
+	changed := false
+	for i := 0; i < 4; i++ {
+		uid := r.state.Seats[i].UID
+		if uid == "" {
+			r.state.Seats[i].UID = fmt.Sprintf("bot:%s:%d", r.id, i)
+			r.state.Seats[i].Online = true
+			r.state.Seats[i].Ready = true
+			changed = true
+			continue
+		}
+		if r.isBotUID(uid) {
+			r.state.Seats[i].Online = true
+			if !r.state.Seats[i].Ready {
+				r.state.Seats[i].Ready = true
+				changed = true
+			}
+		}
+	}
+	if changed {
+		r.state.Version++
+	}
+}
+
+func (r *Room) ensureSoloCallMode() {
+	if !r.solo {
+		return
+	}
+	if r.state.Phase != game.PhaseCallTrump {
+		return
+	}
+	if r.state.RoundIndex != 0 {
+		return
+	}
+	if r.state.CallMode != game.CallModeRace {
+		return
+	}
+	hs, ok := r.findHumanSeat()
+	if !ok {
+		return
+	}
+	r.state.CallMode = game.CallModeOrdered
+	r.state.CallerSeat = hs
+	r.state.CallTurnSeat = hs
+	r.state.CallPassMask = 0
+	r.state.CallPassCount = 0
+	r.state.Version++
+}
+
+func (r *Room) maybeScheduleBot() {
+	if !r.solo {
+		return
+	}
+	if r.botPendingVersion == r.state.Version {
+		return
+	}
+
+	var seat int
+	var ok bool
+	switch r.state.Phase {
+	case game.PhaseCallTrump:
+		if r.state.CallMode != game.CallModeOrdered {
+			return
+		}
+		seat, ok = r.state.CallTurnSeat, true
+	case game.PhaseBottom:
+		seat, ok = r.state.BottomOwnerSeat, true
+	case game.PhaseTrumpFight:
+		seat, ok = r.pickTrumpFightBotSeat()
+	case game.PhasePlayTrick:
+		seat, ok = r.state.Trick.TurnSeat, true
+	case game.PhaseGameOver:
+		// 整局结束后，任意 Bot 座位都可触发新局
+		for i := 0; i < 4; i++ {
+			if r.isBotUID(r.state.Seats[i].UID) {
+				seat, ok = i, true
+				break
+			}
+		}
+	default:
+		return
+	}
+	if !ok || seat < 0 || seat > 3 {
+		return
+	}
+	if !r.isBotUID(r.state.Seats[seat].UID) {
+		return
+	}
+
+	typ, raw, ok := r.bot.Decide(r.state, seat)
+	if !ok {
+		return
+	}
+	r.botPendingVersion = r.state.Version
+
+	bc := &botClient{uid: r.state.Seats[seat].UID, roomID: r.id}
+	go func() {
+		time.Sleep(r.botCfg.ActionDelay)
+		r.Route(bc, typ, raw, "") // Bot 事件不带 reqId
+	}()
+}
+
+func (r *Room) pickTrumpFightBotSeat() (int, bool) {
+	for i := 0; i < 4; i++ {
+		if i == r.state.BottomOwnerSeat {
+			continue
+		}
+		if !r.isBotUID(r.state.Seats[i].UID) {
+			continue
+		}
+		bit := uint8(1 << uint(i))
+		if (r.state.FightPassMask & bit) != 0 {
+			continue
+		}
+		return i, true
+	}
+	return -1, false
 }

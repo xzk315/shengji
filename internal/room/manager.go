@@ -8,13 +8,15 @@ import (
 )
 
 type Manager struct {
-	mu    sync.Mutex
-	rooms map[string]*Room
+	mu     sync.Mutex
+	rooms  map[string]*Room
+	botCfg BotConfig
 }
 
-func NewManager() *Manager {
+func NewManager(botCfg BotConfig) *Manager {
 	return &Manager{
-		rooms: make(map[string]*Room),
+		rooms:  make(map[string]*Room),
+		botCfg: botCfg,
 	}
 }
 
@@ -25,7 +27,7 @@ func (m *Manager) getOrCreate(roomID string) *Room {
 	if r, ok := m.rooms[roomID]; ok {
 		return r
 	}
-	r := NewRoom(roomID)
+	r := NewRoom(roomID, m.botCfg)
 	m.rooms[roomID] = r
 	go r.Run()
 	return r
@@ -49,7 +51,7 @@ func (m *Manager) OnDisconnect(c transport.Client) {
 	}
 }
 
-func (m *Manager) OnMessage(c transport.Client, typ string, payload json.RawMessage) {
+func (m *Manager) OnMessage(c transport.Client, typ string, payload json.RawMessage, reqId string) {
 	r := m.getOrCreate(c.RoomID())
-	r.Route(c, typ, payload)
+	r.Route(c, typ, payload, reqId)
 }
