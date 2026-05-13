@@ -1,0 +1,13 @@
+{
+  "server": {
+    "addr": ":8080"
+  },
+  "websocket": {
+    "readDeadline": "60s",
+    "writeDeadline": "10s",
+    "pingInterval": "20s"
+  },
+  "bot": {
+    "actionDelay": "300ms"
+  }
+}
