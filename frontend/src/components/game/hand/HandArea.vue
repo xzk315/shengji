@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
-import { useGameStore } from '../store/game'
-import CardItem from './CardItem.vue'
+import { useGameStore } from '../../../store/game'
+import CardItem from '../../common/CardItem.vue'
 
 type Card = {
   id: number

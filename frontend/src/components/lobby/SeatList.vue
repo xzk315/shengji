@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useGameStore } from '../store/game'
+import { useGameStore } from '../../store/game'
 
 const game = useGameStore()
 
@@ -14,9 +14,10 @@ const seatOrder = [0, 1, 3, 2]
 // 根据映射得到展示用 seats
 const displaySeats = computed(() => {
   const arr = seats.value
-  return seatOrder
-      .map(i => arr[i])
-      .filter(Boolean)
+  return seatOrder.map((seatIndex) => ({
+    seatIndex,
+    seat: arr[seatIndex],
+  }))
 })
 
 function sit(seat: number) {
@@ -51,46 +52,46 @@ function seatLabel(idx: number): string {
 
     <div class="seat-grid">
       <div
-          v-for="(s, displayIdx) in displaySeats"
-          :key="seatOrder[displayIdx]"
+          v-for="it in displaySeats"
+          :key="it.seatIndex"
           class="seat"
-          :class="{ mine: seatOrder[displayIdx] === mySeat }"
+          :class="{ mine: it.seatIndex === mySeat }"
       >
         <!-- 显示真实 seat 编号 -->
-        <div><strong>{{ seatLabel(seatOrder[displayIdx]) }}号位 </strong></div>
+        <div><strong>{{ seatLabel(it.seatIndex) }}号位 </strong></div>
 
-        <div v-if="s.uid">昵称：{{ s.uid }}</div>
+        <div v-if="it.seat?.uid">昵称：{{ it.seat.uid }}</div>
         <div v-else>空位</div>
-        <div :class="s.online ? 'status-online' : 'status-offline'">
-          状态：{{ s.online ? '在线' : '离线' }}
+        <div :class="it.seat?.online ? 'status-online' : 'status-offline'">
+          状态：{{ it.seat?.online ? '在线' : '离线' }}
         </div>
-        <div>准备：{{ s.ready ? '是' : '否' }}</div>
+        <div>准备：{{ it.seat?.ready ? '是' : '否' }}</div>
 
         <!-- 按钮区域 -->
         <div class="actions">
           <button
-              v-if="!s.uid"
-              @click="sit(seatOrder[displayIdx])"
+              v-if="!it.seat?.uid"
+              @click="sit(it.seatIndex)"
           >
             入座
           </button>
 
           <button
-              v-if="seatOrder[displayIdx] === mySeat"
+              v-if="it.seatIndex === mySeat"
               @click="leave"
           >
             离座
           </button>
 
           <button
-              v-if="mySeat >= 0 && !myReady && seatOrder[displayIdx] === mySeat"
+              v-if="mySeat >= 0 && !myReady && it.seatIndex === mySeat"
               @click="ready"
           >
             准备
           </button>
 
           <button
-              v-if="mySeat >= 0 && myReady && seatOrder[displayIdx] === mySeat"
+              v-if="mySeat >= 0 && myReady && it.seatIndex === mySeat"
               @click="unready"
           >
             取消准备

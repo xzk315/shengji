@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useGameStore } from '../store/game'
-import { suitToSymbol } from '../utils/card'
+import { useGameStore } from '../../../store/game'
+import { suitToSymbol } from '../../../utils/card'
 
 const game = useGameStore()
 const v = computed(() => game.view)

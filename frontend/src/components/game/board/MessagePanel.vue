@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useGameStore } from '../store/game'
+import { useGameStore } from '../../../store/game'
 
 const game = useGameStore()
 const boxRef = ref<HTMLDivElement | null>(null)

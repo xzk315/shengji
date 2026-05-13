@@ -77,10 +77,21 @@ const canNextRoundNow = computed(() => {
   return mySeat.value === v.value?.nextStarterSeat
 })
 
+const canNewGameNow = computed(() => {
+  if (mySeat.value < 0) return false
+  if (phase.value !== 'game_over') return false
+  return true
+})
+
 
 function nextRound() {
   if (!canNextRoundNow.value) return
   game.sendEvent('game.start_next_round', {})
+}
+
+function newGame() {
+  if (!canNewGameNow.value) return
+  game.sendEvent('game.new_game', {})
 }
 
 /* -----------------------
@@ -143,13 +154,15 @@ function callTrump() {
     game.pushMessage('error', '定主：请选择且仅选择 1 张王')
     return
   }
+  const joker = jokers[0]
+  if (!joker) return
   if (others.length !== 1 && others.length !== 2) {
     game.pushMessage('error', '定主：还需选择 1~2 张级牌')
     return
   }
 
   game.sendEvent('game.call_trump', {
-    jokerId: jokers[0].id,
+    jokerId: joker.id,
     levelIds: others.map((c) => c.id),
   })
 }
@@ -168,13 +181,15 @@ function changeTrump() {
     game.pushMessage('error', '改主：请选择且仅选择 1 张王')
     return
   }
+  const joker = jokers[0]
+  if (!joker) return
   if (others.length !== 2) {
     game.pushMessage('error', '改主：还需选择 2 张级牌')
     return
   }
 
   game.sendEvent('game.change_trump', {
-    jokerId: jokers[0].id,
+    jokerId: joker.id,
     levelIds: others.map((c) => c.id),
   })
 }
@@ -240,6 +255,9 @@ function callPass() {
 
     <!-- 下一小局 -->
     <button @click="nextRound"  :disabled="!canNextRoundNow">下一小局</button>
+
+    <!-- 整局结束：开始新局 -->
+    <button @click="newGame" :disabled="!canNewGameNow">开始新局</button>
 
   </div>
 </template>

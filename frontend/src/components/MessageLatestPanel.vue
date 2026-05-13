@@ -6,7 +6,8 @@ const game = useGameStore()
 
 const displayList = computed(() => {
   const arr = game.messages
-  return arr.length ? [arr[arr.length - 1]] : []
+  const last = arr.length ? arr[arr.length - 1] : undefined
+  return last ? [last] : []
 })
 </script>
 

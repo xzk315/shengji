@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PropType } from 'vue'
 import { computed } from 'vue'
-import PlayedCardItem from './PlayedCardItem.vue'
+import PlayedCardItem from '../../common/PlayedCardItem.vue'
 
 type Card = { id: number; suit: string; rank: string }
 

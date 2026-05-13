@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { suitToSymbol } from '../utils/card'
+import { suitToSymbol } from '../../utils/card'
 
 type Card = {
   id: number

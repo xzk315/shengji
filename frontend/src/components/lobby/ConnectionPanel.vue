@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useGameStore } from '../store/game'
+import { useGameStore } from '../../store/game'
 
 const game = useGameStore()
 

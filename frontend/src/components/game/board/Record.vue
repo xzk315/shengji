@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useGameStore } from '../store/game'
+import { useGameStore } from '../../../store/game'
 
 const game = useGameStore()
 const v = computed(() => game.view)
