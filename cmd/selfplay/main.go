@@ -204,7 +204,7 @@ func main() {
 				c := cands[pick]
 				if c.Kind == "call_trump" {
 					st = bot.MustReduce(st, uids[seat], game.EvCallTrump,
-						game.CallTrumpPayload{JokerID: c.JokerID, LevelIDs: c.LevelIDs})
+						game.CallTrumpPayload{CardID: c.CardID})
 				} else {
 					st = bot.MustReduce(st, uids[seat], game.EvCallPass, struct{}{})
 				}
@@ -260,11 +260,19 @@ func main() {
 				typ, _, ok := d.Decide(st, seat)
 				pick := len(cands) - 1 // default: pass
 				if ok {
-					for i, c := range cands {
-						if (typ == string(game.EvChangeTrump) && c.Kind == "change_trump") ||
-							(typ == string(game.EvAttackTrump) && c.Kind == "attack_trump") {
-							pick = i
-							break
+					if typ == string(game.EvFightTrump) {
+						for i, c := range cands {
+							if c.Kind == "fight_trump" {
+								pick = i
+								break
+							}
+						}
+					} else if typ == string(game.EvSelfProtect) {
+						for i, c := range cands {
+							if c.Kind == "self_protect" {
+								pick = i
+								break
+							}
 						}
 					}
 				}
@@ -284,14 +292,18 @@ func main() {
 				})
 				step++
 				c := cands[pick]
-				if c.Kind == "change_trump" {
-					st = bot.MustReduce(st, uids[seat], game.EvChangeTrump,
-						game.ChangeTrumpPayload{JokerID: c.JokerID, LevelIDs: c.LevelIDs})
-				} else if c.Kind == "attack_trump" {
-					st = bot.MustReduce(st, uids[seat], game.EvAttackTrump,
-						game.AttackTrumpPayload{JokerIDs: c.JokerIDs})
+				if c.Kind == "fight_trump" {
+					ids := c.JokerIDs
+					if len(ids) == 0 {
+						ids = c.LevelIDs
+					}
+					st = bot.MustReduce(st, uids[seat], game.EvFightTrump,
+						game.FightTrumpPayload{CardIDs: ids})
+				} else if c.Kind == "self_protect" {
+					st = bot.MustReduce(st, uids[seat], game.EvSelfProtect,
+						game.SelfProtectPayload{CardID: c.CardID})
 				} else {
-					st = bot.MustReduce(st, uids[seat], game.EvCallPass, struct{}{})
+					st = bot.MustReduce(st, uids[seat], game.EvFightPass, struct{}{})
 				}
 
 			default:

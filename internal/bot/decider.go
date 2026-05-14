@@ -54,186 +54,78 @@ func (d *Decider) Decide(st game.GameState, seat int) (typ string, raw json.RawM
 }
 
 func (d *Decider) decideCallTrump(st game.GameState, seat int) (string, json.RawMessage, bool) {
-	if st.CallMode == game.CallModeOrdered && seat != st.CallTurnSeat {
-		return "", nil, false
-	}
 	hand := st.Seats[seat].Hand
 	teamLevel := st.Teams[st.Seats[seat].Team].LevelRank
 
-	var bigJoker *rules.Card
-	var smallJoker *rules.Card
-	levelsBySuit := map[rules.Suit][]rules.Card{
-		rules.Heart:   {},
-		rules.Diamond: {},
-		rules.Spade:   {},
-		rules.Club:    {},
-	}
-	suitCounts := map[rules.Suit]int{
-		rules.Heart:   0,
-		rules.Diamond: 0,
-		rules.Spade:   0,
-		rules.Club:    0,
-	}
-
-	for i := range hand {
-		c := hand[i]
-		switch c.Suit {
-		case rules.BigJoker:
-			if bigJoker == nil {
-				bigJoker = &hand[i]
-			}
-		case rules.SmallJoker:
-			if smallJoker == nil {
-				smallJoker = &hand[i]
-			}
-		default:
-			if c.Rank == teamLevel {
-				levelsBySuit[c.Suit] = append(levelsBySuit[c.Suit], c)
-			}
-			suitCounts[c.Suit]++
+	// 找一张本组级牌亮主
+	for _, c := range hand {
+		if c.Rank == teamLevel {
+			p := game.CallTrumpPayload{CardID: c.ID}
+			b, _ := json.Marshal(p)
+			return string(game.EvCallTrump), b, true
 		}
 	}
-
-	used := make(map[int]bool, len(st.UsedForTrumpIDs))
-	for _, id := range st.UsedForTrumpIDs { used[id] = true }
-	if bigJoker != nil && used[bigJoker.ID] { bigJoker = nil }
-	if smallJoker != nil && used[smallJoker.ID] { smallJoker = nil }
-	for s, lv := range levelsBySuit {
-		filtered := lv[:0]
-		for _, c := range lv {
-			if !used[c.ID] { filtered = append(filtered, c) }
-		}
-		levelsBySuit[s] = filtered
-	}
-
-	type cand struct {
-		suit     rules.Suit
-		jokerID  int
-		levelIDs []int
-		score    int
-	}
-	cands := make([]cand, 0, 4)
-
-	if bigJoker != nil {
-		for _, s := range []rules.Suit{rules.Heart, rules.Diamond} {
-			lv := levelsBySuit[s]
-			if len(lv) == 0 {
-				continue
-			}
-			sort.Slice(lv, func(i, j int) bool { return lv[i].ID > lv[j].ID })
-			levelIDs := []int{lv[0].ID}
-			score := 40 + suitCounts[s]
-			if len(lv) >= 2 {
-				levelIDs = []int{lv[0].ID, lv[1].ID}
-				score += 30
-			}
-			cands = append(cands, cand{suit: s, jokerID: bigJoker.ID, levelIDs: levelIDs, score: score})
-		}
-	}
-	if smallJoker != nil {
-		for _, s := range []rules.Suit{rules.Spade, rules.Club} {
-			lv := levelsBySuit[s]
-			if len(lv) == 0 {
-				continue
-			}
-			sort.Slice(lv, func(i, j int) bool { return lv[i].ID > lv[j].ID })
-			levelIDs := []int{lv[0].ID}
-			score := 40 + suitCounts[s]
-			if len(lv) >= 2 {
-				levelIDs = []int{lv[0].ID, lv[1].ID}
-				score += 30
-			}
-			cands = append(cands, cand{suit: s, jokerID: smallJoker.ID, levelIDs: levelIDs, score: score})
-		}
-	}
-
-	if len(cands) == 0 {
-		return string(game.EvCallPass), json.RawMessage(`{}`), true
-	}
-	sort.SliceStable(cands, func(i, j int) bool { return cands[i].score > cands[j].score })
-
-	best := cands[0]
-	if best.score < 45 && st.CallMode == game.CallModeOrdered {
-		return string(game.EvCallPass), json.RawMessage(`{}`), true
-	}
-
-	p := game.CallTrumpPayload{JokerID: best.jokerID, LevelIDs: best.levelIDs}
-	b, _ := json.Marshal(p)
-	return string(game.EvCallTrump), b, true
+	// 没有本组级牌 → pass
+	return string(game.EvCallPass), json.RawMessage(`{}`), true
 }
 
 func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.RawMessage, bool) {
-	used := make(map[int]bool, len(st.UsedForTrumpIDs))
-	for _, id := range st.UsedForTrumpIDs { used[id] = true }
-	hand := st.Seats[seat].Hand
-	level := st.Trump.LevelRank
-
-	var bigJokerIDs []int
-	var smallJokerIDs []int
-	levelBySuit := map[rules.Suit][]int{
-		rules.Heart:   {},
-		rules.Diamond: {},
-		rules.Spade:   {},
-		rules.Club:    {},
-	}
-	for _, c := range hand {
-		if rules.IsBigJoker(c) {
-			bigJokerIDs = append(bigJokerIDs, c.ID)
-			continue
-		}
-		if rules.IsSmallJoker(c) {
-			smallJokerIDs = append(smallJokerIDs, c.ID)
-			continue
-		}
-		if c.Rank == level {
-			levelBySuit[c.Suit] = append(levelBySuit[c.Suit], c.ID)
-		}
-	}
-	for s := range levelBySuit {
-		sort.Slice(levelBySuit[s], func(i, j int) bool { return levelBySuit[s][i] > levelBySuit[s][j] })
-	}
-	sort.Slice(bigJokerIDs, func(i, j int) bool { return bigJokerIDs[i] > bigJokerIDs[j] })
-	sort.Slice(smallJokerIDs, func(i, j int) bool { return smallJokerIDs[i] > smallJokerIDs[j] })
-
-	bf := func(ids []int) []int { out := ids[:0]; for _, id := range ids { if !used[id] { out = append(out, id) } }; return out }
-	bigJokerIDs = bf(bigJokerIDs)
-	smallJokerIDs = bf(smallJokerIDs)
-	for s, ids := range levelBySuit { levelBySuit[s] = bf(ids) }
-
-	if st.Trump.Locked {
-		return string(game.EvCallPass), json.RawMessage(`{}`), true
-	}
-
-	if len(bigJokerIDs) > 0 {
-		for _, s := range []rules.Suit{rules.Heart, rules.Diamond} {
-			if len(levelBySuit[s]) >= 2 {
-				p := game.ChangeTrumpPayload{JokerID: bigJokerIDs[0], LevelIDs: []int{levelBySuit[s][0], levelBySuit[s][1]}}
+	// 庄家自保优先
+	if seat == st.Trump.DealerSeat && !st.Trump.SelfProtected {
+		hand := st.Seats[seat].Hand
+		teamLevel := st.Teams[st.Seats[seat].Team].LevelRank
+		for _, c := range hand {
+			if c.Rank == teamLevel && c.Suit == st.Trump.Suit {
+				p := game.SelfProtectPayload{CardID: c.ID}
 				b, _ := json.Marshal(p)
-				return string(game.EvChangeTrump), b, true
-			}
-		}
-	}
-	if len(smallJokerIDs) > 0 {
-		for _, s := range []rules.Suit{rules.Spade, rules.Club} {
-			if len(levelBySuit[s]) >= 2 {
-				p := game.ChangeTrumpPayload{JokerID: smallJokerIDs[0], LevelIDs: []int{levelBySuit[s][0], levelBySuit[s][1]}}
-				b, _ := json.Marshal(p)
-				return string(game.EvChangeTrump), b, true
+				return string(game.EvSelfProtect), b, true
 			}
 		}
 	}
 
-	if len(bigJokerIDs) >= 2 {
-		p := game.AttackTrumpPayload{JokerIDs: []int{bigJokerIDs[0], bigJokerIDs[1]}}
-		b, _ := json.Marshal(p)
-		return string(game.EvAttackTrump), b, true
+	// 非队友才反
+	dealer := st.Trump.DealerSeat
+	if seat != dealer && st.Seats[seat].Team != st.Seats[dealer].Team {
+		hand := st.Seats[seat].Hand
+		// 找一对大王
+		var bigJokers []int
+		var smallJokers []int
+		levelBySuit := make(map[rules.Suit][]int)
+		for _, c := range hand {
+			if rules.IsBigJoker(c) {
+				bigJokers = append(bigJokers, c.ID)
+			}
+			if rules.IsSmallJoker(c) {
+				smallJokers = append(smallJokers, c.ID)
+			}
+			if c.Rank == st.Trump.LevelRank {
+				levelBySuit[c.Suit] = append(levelBySuit[c.Suit], c.ID)
+			}
+		}
+		// 一对级牌
+		for _, ids := range levelBySuit {
+			if len(ids) >= 2 {
+				p := game.FightTrumpPayload{CardIDs: []int{ids[0], ids[1]}}
+				b, _ := json.Marshal(p)
+				return string(game.EvFightTrump), b, true
+			}
+		}
+		// 一对小王
+		if len(smallJokers) >= 2 {
+			p := game.FightTrumpPayload{CardIDs: []int{smallJokers[0], smallJokers[1]}}
+			b, _ := json.Marshal(p)
+			return string(game.EvFightTrump), b, true
+		}
+		// 一对大王
+		if len(bigJokers) >= 2 {
+			p := game.FightTrumpPayload{CardIDs: []int{bigJokers[0], bigJokers[1]}}
+			b, _ := json.Marshal(p)
+			return string(game.EvFightTrump), b, true
+		}
 	}
-	if len(smallJokerIDs) >= 2 {
-		p := game.AttackTrumpPayload{JokerIDs: []int{smallJokerIDs[0], smallJokerIDs[1]}}
-		b, _ := json.Marshal(p)
-		return string(game.EvAttackTrump), b, true
-	}
-	return string(game.EvCallPass), json.RawMessage(`{}`), true
+
+	// pass
+	return string(game.EvFightPass), json.RawMessage(`{}`), true
 }
 
 func (d *Decider) decidePutBottom(st game.GameState, seat int) (string, json.RawMessage, bool) {

@@ -40,7 +40,8 @@ func hasDupSorted(ids []int) bool {
 
 // TrumpCandidate 定主/改主/攻主候选
 type TrumpCandidate struct {
-	Kind     string     `json:"kind"` // "call_trump", "change_trump", "attack_trump", "pass"
+	Kind     string     `json:"kind"`
+	CardID   int        `json:"cardId,omitempty"`
 	JokerID  int        `json:"jokerId,omitempty"`
 	LevelIDs []int      `json:"levelIds,omitempty"`
 	JokerIDs []int      `json:"jokerIds,omitempty"`

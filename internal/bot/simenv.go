@@ -28,6 +28,7 @@ func NewSimState(roomID string) game.GameState {
 	st.CallMode = game.CallModeRace
 	st.BottomOwnerSeat = -1
 	st.Trump.CallerSeat = -1
+	st.WinnerTeam = -1
 	return st
 }
 
@@ -96,18 +97,20 @@ func ParseAction(typ string, raw json.RawMessage) (game.ClientEventType, any, er
 			return "", nil, err
 		}
 		return game.EvPutBottom, p, nil
-	case string(game.EvChangeTrump):
-		var p game.ChangeTrumpPayload
+	case string(game.EvFightTrump):
+		var p game.FightTrumpPayload
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", nil, err
 		}
-		return game.EvChangeTrump, p, nil
-	case string(game.EvAttackTrump):
-		var p game.AttackTrumpPayload
+		return game.EvFightTrump, p, nil
+	case string(game.EvFightPass):
+		return game.EvFightPass, struct{}{}, nil
+	case string(game.EvSelfProtect):
+		var p game.SelfProtectPayload
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", nil, err
 		}
-		return game.EvAttackTrump, p, nil
+		return game.EvSelfProtect, p, nil
 	case string(game.EvPlayCards):
 		var p game.PlayCardsPayload
 		if err := json.Unmarshal(raw, &p); err != nil {

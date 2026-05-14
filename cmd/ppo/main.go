@@ -123,7 +123,7 @@ func runGame(g int, infer *httpInfer, rng *rand.Rand) []byte {
 			c := cands[action]
 			if c.Kind == "call_trump" {
 				st = bot.MustReduce(st, uids[seat], game.EvCallTrump,
-					game.CallTrumpPayload{JokerID: c.JokerID, LevelIDs: c.LevelIDs})
+					game.CallTrumpPayload{CardID: c.CardID})
 			} else {
 				st = bot.MustReduce(st, uids[seat], game.EvCallPass, struct{}{})
 			}
@@ -174,10 +174,16 @@ func runGame(g int, infer *httpInfer, rng *rand.Rand) []byte {
 			}
 			pi = make([]float32, len(cands))
 			action = len(cands) - 1
-			if typ == string(game.EvChangeTrump) || typ == string(game.EvAttackTrump) {
+			if typ == string(game.EvFightTrump) {
 				for i, c := range cands {
-					if (typ == string(game.EvChangeTrump) && c.Kind == "change_trump") ||
-						(typ == string(game.EvAttackTrump) && c.Kind == "attack_trump") {
+					if c.Kind == "fight_trump" {
+						action = i
+						break
+					}
+				}
+			} else if typ == string(game.EvSelfProtect) {
+				for i, c := range cands {
+					if c.Kind == "self_protect" {
 						action = i
 						break
 					}
@@ -187,14 +193,18 @@ func runGame(g int, infer *httpInfer, rng *rand.Rand) []byte {
 			logProb = 0
 			value = 0
 			c := cands[action]
-			if c.Kind == "change_trump" {
-				st = bot.MustReduce(st, uids[seat], game.EvChangeTrump,
-					game.ChangeTrumpPayload{JokerID: c.JokerID, LevelIDs: c.LevelIDs})
-			} else if c.Kind == "attack_trump" {
-				st = bot.MustReduce(st, uids[seat], game.EvAttackTrump,
-					game.AttackTrumpPayload{JokerIDs: c.JokerIDs})
+			if c.Kind == "fight_trump" {
+				ids := c.JokerIDs
+				if len(ids) == 0 {
+					ids = c.LevelIDs
+				}
+				st = bot.MustReduce(st, uids[seat], game.EvFightTrump,
+					game.FightTrumpPayload{CardIDs: ids})
+			} else if c.Kind == "self_protect" {
+				st = bot.MustReduce(st, uids[seat], game.EvSelfProtect,
+					game.SelfProtectPayload{CardID: c.CardID})
 			} else {
-				st = bot.MustReduce(st, uids[seat], game.EvCallPass, struct{}{})
+				st = bot.MustReduce(st, uids[seat], game.EvFightPass, struct{}{})
 			}
 
 		case game.PhasePlayTrick:
