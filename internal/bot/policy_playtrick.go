@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"math"
 	"math/rand"
 	"sort"
 	"upgrade-lan/internal/game"
@@ -87,72 +86,16 @@ func (d *Decider) BuildPlayTrickPolicy(st game.GameState, seat int) (PlayTrickPo
 	}
 
 	logits = rescaleLogitsForPolicy(logits, out.Mask, 32)
-	pi := softmaxMasked(logits, out.Mask)
-	out.Pi = pi
+	pi := SoftmaxMasked(logits, 128, func(i int) bool { return out.Mask[i] != 0 })
+	// Convert to [128]float32 for out.Pi
+	for i := 0; i < 128 && i < len(pi); i++ { out.Pi[i] = pi[i] }
 
-	pick := sampleFromPi(out.Pi, out.Mask, d.rnd)
+	pick := SampleFromPi(out.Pi[:], 128, func(i int) bool { return out.Mask[i] != 0 }, d.rnd)
 	if pick < 0 {
 		return out, false
 	}
 	out.Pick = pick
 	return out, true
-}
-
-func softmaxMasked(logits []float64, mask [128]uint8) [128]float32 {
-	var out [128]float32
-	maxv := -math.MaxFloat64
-	for i := 0; i < 128 && i < len(logits); i++ {
-		if mask[i] == 0 {
-			continue
-		}
-		if logits[i] > maxv {
-			maxv = logits[i]
-		}
-	}
-	if maxv == -math.MaxFloat64 {
-		return out
-	}
-	sum := 0.0
-	tmp := make([]float64, 128)
-	for i := 0; i < 128 && i < len(logits); i++ {
-		if mask[i] == 0 {
-			continue
-		}
-		v := math.Exp(logits[i] - maxv)
-		tmp[i] = v
-		sum += v
-	}
-	if sum <= 0 {
-		return out
-	}
-	inv := 1.0 / sum
-	for i := 0; i < 128; i++ {
-		if mask[i] == 0 {
-			continue
-		}
-		out[i] = float32(tmp[i] * inv)
-	}
-	return out
-}
-
-func sampleFromPi(pi [128]float32, mask [128]uint8, rng *rand.Rand) int {
-	if rng == nil {
-		rng = rand.New(rand.NewSource(1))
-	}
-	r := rng.Float64()
-	acc := 0.0
-	last := -1
-	for i := 0; i < 128; i++ {
-		if mask[i] == 0 {
-			continue
-		}
-		last = i
-		acc += float64(pi[i])
-		if r <= acc {
-			return i
-		}
-	}
-	return last
 }
 
 func rescaleLogitsForPolicy(logits []float64, mask [128]uint8, top int) []float64 {
