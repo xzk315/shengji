@@ -151,7 +151,6 @@ func startDeal(st *GameState) {
 			HasTrumpSuit: false,
 			LevelRank:    rules.RPending,
 		},
-		Locked:     false,
 		CallerSeat: -1,
 	}
 	st.Points = 0
@@ -194,7 +193,6 @@ func reduceCallTrump(st GameState, uid string, typ ClientEventType, payload any)
 		// 四人都 pass -> 硬主
 		if st.CallPassCount >= 4 {
 			st.Trump.HasTrumpSuit = false
-			st.Trump.Locked = false
 			st.Trump.CallerSeat = -1
 
 			leaderSeat := 0 // 首局抢定主失败时，先手按 seat0
@@ -226,62 +224,62 @@ func reduceCallTrump(st GameState, uid string, typ ClientEventType, payload any)
 
 		return ReduceResult{State: st, Changed: true, Notice: fmt.Sprintf("%d号位不定主", seat)}, nil
 
-	case EvCallTrump:
-		p := payload.(CallTrumpPayload)
-		// 检查王牌是否已用于定主
-		if isUsedForTrump(&st, p.JokerID) {
-			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该王牌已在本局参与过定主/改主/攻主")
-		}
-		for _, id := range p.LevelIDs {
-			if isUsedForTrump(&st, id) {
-				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该级牌已在本局参与过定主/改主/攻主")
-			}
-		}
-		handIdx := NewCardIndex(st.Seats[seat].Hand)
-		joker, ok := handIdx.Get(p.JokerID)
-		if !ok {
-			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("手牌中没有此王牌")
-		}
-		levelCards := make([]rules.Card, 0, len(p.LevelIDs))
-		for _, id := range p.LevelIDs {
-			c, ok := handIdx.Get(id)
-			if !ok {
-				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("手牌中没有此级牌")
-			}
-			levelCards = append(levelCards, c)
-		}
-		// 校验定主规则
-		team := st.Seats[seat].Team
-		teamLevel := st.Teams[team].LevelRank
-		trumpSuit, locked, err := rules.ValidateCallTrump(teamLevel, joker, levelCards)
-		if err != nil {
-			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo(err.Error())
-		}
-		// 定主成功：写入 Trump
-		st.Trump.HasTrumpSuit = true
-		st.Trump.Suit = trumpSuit
-		st.Trump.LevelRank = teamLevel
-		st.Trump.Locked = locked
-		st.Trump.CallerSeat = seat
-		st.CallerSeat = seat
-
-		// 记录已用于定主的牌ID
-		st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.JokerID)
-		st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.LevelIDs...)
-
-		// 修改每张牌的牌域，手牌按"本小局最终级牌 + 主花色"重排
-		refreshCardsSuitClass(&st)
-		sortAllHands(&st)
-
-		// 进入下一阶段：坐家收底牌、重扣底牌
-		enterBottomPhase(&st, seat)
-		notice := fmt.Sprintf("成功定主，主牌为%s，级牌为%s，请扣底牌", st.Trump.Suit, st.Trump.LevelRank)
-		if locked {
-			notice = fmt.Sprintf("成功定主，主牌为%s（已锁定），级牌为%s，请扣底牌", st.Trump.Suit, st.Trump.LevelRank)
-		}
-		return ReduceResult{State: st, Changed: true, Notice: notice}, nil
-
-	default:
+case EvCallTrump:
+		// t	return ReduceResult{State: st}, ErrUnknownEvent.WithInfo("TODO(trump-v2): EvCallTrump handler needs rewrite")
+		// 			p := payload.(CallTrumpPayload)
+		// 			// 检查王牌是否已用于定主
+		// 			if isUsedForTrump(&st, p.JokerID) {
+		// 				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该王牌已在本局参与过定主/改主/攻主")
+		// 			}
+		// 			for _, id := range p.LevelIDs {
+		// 				if isUsedForTrump(&st, id) {
+		// 					return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该级牌已在本局参与过定主/改主/攻主")
+		// 				}
+		// 			}
+		// 			handIdx := NewCardIndex(st.Seats[seat].Hand)
+		// 			joker, ok := handIdx.Get(p.JokerID)
+		// 			if !ok {
+		// 				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("手牌中没有此王牌")
+		// 			}
+		// 			levelCards := make([]rules.Card, 0, len(p.LevelIDs))
+		// 			for _, id := range p.LevelIDs {
+		// 				c, ok := handIdx.Get(id)
+		// 				if !ok {
+		// 					return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("手牌中没有此级牌")
+		// 				}
+		// 				levelCards = append(levelCards, c)
+		// 			}
+		// 			// 校验定主规则
+		// 			team := st.Seats[seat].Team
+		// 			teamLevel := st.Teams[team].LevelRank
+		// 			trumpSuit, locked, err := rules.ValidateCallTrump(teamLevel, joker, levelCards)
+		// 			if err != nil {
+		// 				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo(err.Error())
+		// 			}
+		// 			// 定主成功：写入 Trump
+		// 			st.Trump.HasTrumpSuit = true
+		// 			st.Trump.Suit = trumpSuit
+		// 			st.Trump.LevelRank = teamLevel
+		// 			st.Trump.CallerSeat = seat
+		// 			st.CallerSeat = seat
+		// 	
+		// 			// 记录已用于定主的牌ID
+		// 			st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.JokerID)
+		// 			st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.LevelIDs...)
+		// 	
+		// 			// 修改每张牌的牌域，手牌按"本小局最终级牌 + 主花色"重排
+		// 			refreshCardsSuitClass(&st)
+		// 			sortAllHands(&st)
+		// 	
+		// 			// 进入下一阶段：坐家收底牌、重扣底牌
+		// 			enterBottomPhase(&st, seat)
+		// 			notice := fmt.Sprintf("成功定主，主牌为%s，级牌为%s，请扣底牌", st.Trump.Suit, st.Trump.LevelRank)
+		// 			if locked {
+		// 				notice = fmt.Sprintf("成功定主，主牌为%s（已锁定），级牌为%s，请扣底牌", st.Trump.Suit, st.Trump.LevelRank)
+		// 			}
+		// 			return ReduceResult{State: st, Changed: true, Notice: notice}, nil
+		// 	
+		// 	default:
 		return ReduceResult{State: st}, ErrUnknownEvent.WithInfof("非法事件 %s", typ)
 	}
 }
@@ -396,7 +394,7 @@ func reduceTrumpFight(st GameState, uid string, typ ClientEventType, payload any
 		}
 		return ReduceResult{State: st, Changed: true, Notice: notice}, nil
 
-	case EvChangeTrump:
+case EvChangeTrump:
 		if st.Trump.Locked {
 			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("主家已锁定花色，不可以改主")
 		}
@@ -442,9 +440,9 @@ func reduceTrumpFight(st GameState, uid string, typ ClientEventType, payload any
 		// 改主者成为 bottomOwner，拿当前底牌并扣底
 		enterBottomPhase(&st, seat)
 		notice := fmt.Sprintf("%d号位改主成功，变为花色%s", seat, st.Trump.Suit)
-		return ReduceResult{State: st, Changed: true, Notice: notice}, nil
+return ReduceResult{State: st, Changed: true, Notice: notice}, nil
 
-	case EvAttackTrump:
+case EvAttackTrump:
 		// 初步校验
 		p := payload.(AttackTrumpPayload)
 		// 检查牌是否已用于定主
@@ -480,7 +478,7 @@ func reduceTrumpFight(st GameState, uid string, typ ClientEventType, payload any
 		// 攻主者成为 bottomOwner，拿底扣底，随后将直接进入游戏
 		enterBottomPhase(&st, seat)
 		notice := fmt.Sprintf("玩家%d攻主成功，本小局硬主", seat)
-		return ReduceResult{State: st, Changed: true, Notice: notice}, nil
+return ReduceResult{State: st, Changed: true, Notice: notice}, nil
 
 	default:
 		return ReduceResult{State: st}, ErrUnknownEvent.WithInfof("非法事件 %s", typ)
