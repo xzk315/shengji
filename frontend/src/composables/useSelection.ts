@@ -1,9 +1,11 @@
 import { ref, watch, computed } from 'vue'
 import { useGameStore } from '../store/game'
 
+// 模块级共享状态 — 所有组件共享同一选中集合
+const selected = ref<Set<number>>(new Set())
+
 export function useSelection() {
   const game = useGameStore()
-  const selected = ref<Set<number>>(new Set())
 
   const phase = computed(() => game.view?.phase)
   const hand = computed(() => game.view?.myHand ?? [])
