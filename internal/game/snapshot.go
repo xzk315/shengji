@@ -3,8 +3,9 @@ package game
 import "upgrade-lan/internal/game/rules"
 
 type Snapshot struct {
-	Type  string    `json:"type"` // "snapshot"
-	State ViewState `json:"state"`
+	Type     string    `json:"type"` // "snapshot"
+	State    ViewState `json:"state"`
+	AckReqId string    `json:"ackReqId,omitempty"`
 }
 
 type ViewState struct {

@@ -10,6 +10,7 @@ export type HelloMsg = {
 export type SnapshotMsg = {
     type: 'snapshot'
     state: ViewState
+    ackReqId?: string
 }
 
 export type ErrorMsg = {

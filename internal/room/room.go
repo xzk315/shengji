@@ -116,7 +116,7 @@ func (r *Room) Run() {
 					"type": "hello",
 					"uid":  c.UID(),
 				})
-				r.broadcastSnapshot()
+				r.broadcastSnapshot("")
 				if r.solo {
 					r.maybeScheduleBot()
 				}
@@ -136,7 +136,7 @@ func (r *Room) Run() {
 				if r.solo {
 					r.ensureSoloBots()
 				}
-				r.broadcastSnapshot()
+				r.broadcastSnapshot("")
 				if r.solo {
 					r.maybeScheduleBot()
 				}
@@ -150,10 +150,12 @@ func (r *Room) Run() {
 }
 
 func (r *Room) handleEvent(c transport.Client, typ string, raw json.RawMessage, reqId string) {
-	// 幂等去重：如果 reqId 非空且已处理过，则忽略
+	// 幂等去重：如果 reqId 非空且已处理过，则重发当前快照
 	if reqId != "" {
 		if _, dup := r.reqIdCache[reqId]; dup {
-			slog.Warn("duplicate reqId, ignoring", "reqId", reqId, "uid", c.UID(), "type", typ)
+			view := game.MakeView(r.state, c.UID())
+			snap := game.Snapshot{Type: "snapshot", State: view, AckReqId: reqId}
+			_ = c.SendJSON(snap)
 			return
 		}
 		r.reqIdCache[reqId] = struct{}{}
@@ -188,17 +190,17 @@ func (r *Room) handleEvent(c transport.Client, typ string, raw json.RawMessage, 
 			r.ensureSoloCallMode()
 			r.ensureSoloBots()
 		}
-		r.broadcastSnapshot()
+		r.broadcastSnapshot(reqId)
 		if r.solo {
 			r.maybeScheduleBot()
 		}
 	}
 }
 
-func (r *Room) broadcastSnapshot() {
+func (r *Room) broadcastSnapshot(ackReqId string) {
 	for c := range r.conns {
 		view := game.MakeView(r.state, c.UID())
-		snap := game.Snapshot{Type: "snapshot", State: view}
+		snap := game.Snapshot{Type: "snapshot", State: view, AckReqId: ackReqId}
 		_ = c.SendJSON(snap)
 	}
 }
