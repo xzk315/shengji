@@ -195,7 +195,7 @@ func newTestPlayTrickState() GameState {
 		RoundIndex:  0,
 		WinnerTeam:  -1,
 		CallMode:    CallModeOrdered,
-		Trump:       TrumpState{Trump: trump, Locked: true, CallerSeat: 0},
+		Trump:       TrumpState{Trump: trump, SelfProtected: true, CallerSeat: 0},
 		BottomOwnerSeat: 0,
 	}
 	for i := 0; i < 4; i++ {
@@ -320,7 +320,7 @@ func TestIntegration_TrumpBeatsSide(t *testing.T) {
 		Phase:       PhasePlayTrick,
 		CallerSeat:  0,
 		WinnerTeam:  -1,
-		Trump:       TrumpState{Trump: trump, Locked: true, CallerSeat: 0},
+		Trump:       TrumpState{Trump: trump, SelfProtected: true, CallerSeat: 0},
 		BottomOwnerSeat: 0,
 	}
 	for i := 0; i < 4; i++ {
@@ -515,7 +515,7 @@ func newTestThrowState() GameState {
 		Phase:       PhasePlayTrick,
 		CallerSeat:  0,
 		WinnerTeam:  -1,
-		Trump:       TrumpState{Trump: trump, Locked: true, CallerSeat: 0},
+		Trump:       TrumpState{Trump: trump, SelfProtected: true, CallerSeat: 0},
 		BottomOwnerSeat: 0,
 	}
 	for i := 0; i < 4; i++ {
