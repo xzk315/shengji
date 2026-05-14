@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"upgrade-lan/internal/game/rules"
 )
 
 type playCandidate struct {
@@ -34,4 +36,21 @@ func hasDupSorted(ids []int) bool {
 		}
 	}
 	return false
+}
+
+// TrumpCandidate 定主/改主/攻主候选
+type TrumpCandidate struct {
+	Kind     string     `json:"kind"` // "call_trump", "change_trump", "attack_trump", "pass"
+	JokerID  int        `json:"jokerId,omitempty"`
+	LevelIDs []int      `json:"levelIds,omitempty"`
+	JokerIDs []int      `json:"jokerIds,omitempty"`
+	Suit     rules.Suit `json:"suit,omitempty"`
+	Score    float64    `json:"score"`
+}
+
+// BottomCandidate 扣底候选
+type BottomCandidate struct {
+	DiscardIDs []int     `json:"discardIds"`
+	Features   []float32 `json:"-"`
+	Score      float64   `json:"score"`
 }

@@ -142,3 +142,17 @@ func BuildCandidateFeatures(st game.GameState, seat int, cardIDs []int) []float3
 
 	return out
 }
+
+// BuildCandidateFeaturesAny 通用的候选特征构造
+func BuildCandidateFeaturesAny(st game.GameState, seat int, cardIDs []int, phase game.Phase) []float32 {
+	switch phase {
+	case game.PhasePlayTrick:
+		return BuildCandidateFeatures(st, seat, cardIDs)
+	case game.PhaseCallTrump, game.PhaseTrumpFight:
+		return make([]float32, CandidateFeatDim)
+	case game.PhaseBottom:
+		return make([]float32, BottomFeatDim)
+	default:
+		return make([]float32, CandidateFeatDim)
+	}
+}
