@@ -119,7 +119,7 @@ func MakeView(st GameState, uid string) ViewState {
 	fightPassed := maskToBool4(st.FightPassMask)
 
 	// 私有：只有坐家在扣底阶段能看到底牌牌面
-	if st.Phase == PhaseBottom && st.BottomOwnerSeat >= 0 {
+	if st.Phase == PhaseBottom && st.BottomOwnerSeat >= 0 && st.BottomOwnerSeat < 4 {
 		ownerUID := st.Seats[st.BottomOwnerSeat].UID
 		if ownerUID == uid {
 			myBottom = append([]rules.Card(nil), st.Bottom...)

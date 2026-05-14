@@ -202,6 +202,9 @@ func reduceCallTrump(st GameState, uid string, typ ClientEventType, payload any)
 				leaderSeat = st.CallerSeat
 			}
 			st.CallerSeat = leaderSeat
+			if leaderSeat < 0 || leaderSeat > 3 {
+				leaderSeat = 0
+			}
 			leaderTeam := st.Seats[leaderSeat].Team
 			st.Trump.LevelRank = st.Teams[leaderTeam].LevelRank
 
@@ -412,6 +415,9 @@ func reduceTrumpFight(st GameState, uid string, typ ClientEventType, payload any
 		if !ok {
 			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("手牌中无此牌")
 		}
+		if len(p.LevelIDs) < 2 {
+			return ReduceResult{State: st}, ErrInvalidPayload.WithInfo("改主需要2张级牌")
+		}
 		c1, ok := handIdx.Get(p.LevelIDs[0])
 		if !ok {
 			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("手牌中无此牌")
@@ -446,6 +452,9 @@ func reduceTrumpFight(st GameState, uid string, typ ClientEventType, payload any
 			if isUsedForTrump(&st, id) {
 				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该王牌已在本局参与过定主/改主/攻主")
 			}
+		}
+		if len(p.JokerIDs) < 2 {
+			return ReduceResult{State: st}, ErrInvalidPayload.WithInfo("攻主需要2张王牌")
 		}
 		j1, ok := handIdx.Get(p.JokerIDs[0])
 		if !ok {
@@ -728,6 +737,7 @@ func findSmallestBlock(groups [][]rules.Block) rules.Block {
 // 此约束由 ValidateHideCheck 的 buildPlans 降级方案和 hardFail 机制显式保证：
 //   - buildPlans 按优先级排列：同结构 > 降级结构（如对子>两单张，拖拉机>对子>单张）
 //   - matchOneSubReq 对"手中有但没出"的牌型返回 hardFail，阻止藏牌
+//
 // 跟牌比较性（是否参与赢墩比较）：只有"整手不垫牌"（同牌域，或全主）时，才进入牌型一致/可比、以及 BiggerSeat 更新。
 func followTrick(st *GameState, seat int, selected []rules.Card) (PlayedMove, *AppError) {
 	leadSeat := st.Trick.LeaderSeat
