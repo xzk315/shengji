@@ -168,14 +168,13 @@ func (r *Room) handleEvent(c transport.Client, typ string, raw json.RawMessage, 
 	evType, payload, err := ParseClientEvent(typ, raw)
 	if err != nil {
 		slog.Warn(err.Error())
-		fmt.Println(err.Error())
-		_ = c.SendJSON(game.ErrorMsg{Type: "error", Message: err.Error()})
+		_ = c.SendJSON(game.NewErrorMsg(err))
 		return
 	}
 	res, err := game.Reduce(r.state, c.UID(), evType, payload)
 	if err != nil {
 		slog.Warn(err.Error())
-		_ = c.SendJSON(game.ErrorMsg{Type: "error", Message: err.Error()})
+		_ = c.SendJSON(game.NewErrorMsg(err))
 		return
 	}
 	if res.Notice != "" {

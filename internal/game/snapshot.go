@@ -67,8 +67,20 @@ type TeamView struct {
 }
 
 type ErrorMsg struct {
-	Type    string `json:"type"`
-	Message string `json:"message"`
+	Type     string `json:"type"`
+	Code     string `json:"code"`
+	Category string `json:"category"`
+	Message  string `json:"message"`
+}
+
+// NewErrorMsg 从 AppError 构建客户端 ErrorMsg
+func NewErrorMsg(err *AppError) ErrorMsg {
+	return ErrorMsg{
+		Type:     "error",
+		Code:     err.Code,
+		Category: string(err.Category),
+		Message:  err.Msg,
+	}
 }
 
 type NoticeMsg struct {

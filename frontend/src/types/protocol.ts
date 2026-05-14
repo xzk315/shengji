@@ -15,6 +15,8 @@ export type SnapshotMsg = {
 
 export type ErrorMsg = {
     type: 'error'
+    code: string
+    category: 'proto' | 'business' | 'system'
     message: string
 }
 

@@ -4,31 +4,58 @@ import (
 	"fmt"
 )
 
+// ErrorCategory 错误分类
+type ErrorCategory string
+
+const (
+	ErrCatProto    ErrorCategory = "proto"    // 非法请求（协议/Payload 校验）
+	ErrCatBusiness ErrorCategory = "business" // 业务错误（规则拒绝/状态机拒绝）
+	ErrCatSystem   ErrorCategory = "system"   // 系统错误（不可恢复）
+)
+
 // AppError 是整个后端统一使用的错误类型
-// - Code: 稳定、可机读，用于前端/UI/测试/replay
-// - Msg:  给人看的简要信息（可英文，前端可自行映射文案）
+// - Code:     稳定、可机读，用于前端/UI/测试/replay
+// - Category: 分类，前端用以决策处理方式（提示/重试/断开）
+// - Msg:      给人看的简要信息（可英文，前端可自行映射文案）
+// - Info:     调试详情（仅日志，不下发前端）
 type AppError struct {
-	Code string `json:"code"`
-	Msg  string `json:"message"`
-	Info string `json:"info"`
+	Code     string        `json:"code"`
+	Category ErrorCategory `json:"category"`
+	Msg      string        `json:"message"`
+	Info     string        `json:"-"`
 }
 
 func (e *AppError) Error() string {
 	if e.Info != "" {
-		return fmt.Sprintf("%s (%s)", e.Info, e.Code)
+		return fmt.Sprintf("[%s] %s: %s", e.Category, e.Msg, e.Info)
 	}
-	return fmt.Sprintf("%s (%s)", e.Msg, e.Code)
+	return fmt.Sprintf("[%s] %s", e.Category, e.Msg)
 }
 
-// NewErr 创建一个最基础的 AppError
+// NewErr 创建一个最基础的 AppError（Category 从 code 前缀推导）
 func NewErr(code, msg string) *AppError {
 	return &AppError{
-		Code: code,
-		Msg:  msg,
+		Code:     code,
+		Category: codeToCategory(code),
+		Msg:      msg,
 	}
 }
 
-// WithInfo 给已有 AppError 附加 Info
+// codeToCategory 从 code 前缀推导错误分类
+func codeToCategory(code string) ErrorCategory {
+	if len(code) >= 4 {
+		prefix := code[:4]
+		switch prefix {
+		case "SYS_":
+			return ErrCatSystem
+		case "PROT":
+			return ErrCatProto
+		}
+	}
+	return ErrCatBusiness
+}
+
+// WithInfo 给已有 AppError 附加 Info（仅日志，不下发前端）
 func (e *AppError) WithInfo(info string) *AppError {
 	if e == nil {
 		return nil
