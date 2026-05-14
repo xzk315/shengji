@@ -27,7 +27,7 @@ function callTrump() {
   }
   const { jokers, others } = splitJokers(ids)
   if (jokers.length !== 1) {
-    game.pushMessage('error', '定主：请选择且仅选择 1 张王')
+    game.pushMessage('error', '定主：请选择且仅选择 1 张王（${ids.length} 张中 ${jokers.length} 张王）')
     return
   }
   const joker = jokers[0]

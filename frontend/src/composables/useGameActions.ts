@@ -18,7 +18,9 @@ export function useGameActions() {
   }
 
   function isJoker(card: Card): boolean {
-    return card.suit === 'SJ' || card.suit === 'BJ' || card.suit === '小王' || card.suit === '大王'
+    return card.suit === 'SJ' || card.suit === 'BJ' ||
+      card.rank === '小王' || card.rank === '大王' ||
+      card.suit === '小王' || card.suit === '大王'
   }
 
   function splitJokers(ids: number[]) {
