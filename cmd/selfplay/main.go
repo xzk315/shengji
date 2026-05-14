@@ -21,14 +21,26 @@ type record struct {
 
 	Phase string `json:"phase"`
 
-	Obs      []float32    `json:"obs"`
-	Mask     [128]uint8   `json:"mask"`
-	Cand     [128][]int   `json:"cand"`
-	CandFeat [128][]float32 `json:"cand_feat"`
-	Pi       [128]float32 `json:"pi"`
+	Obs      []float32   `json:"obs"`
+	Mask     []float32   `json:"mask"`
+	Cand     [][]int     `json:"cand"`
+	CandFeat [][]float32 `json:"cand_feat"`
+	Pi       []float32   `json:"pi"`
 
 	A int `json:"a"`
 	Z int `json:"z"`
+}
+
+func idsEqual(a, b []int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func main() {
@@ -126,9 +138,13 @@ func main() {
 					break
 				}
 				obs := bot.EncodeObs(st, seat)
-				var pi [128]float32
+				mask := make([]float32, 128)
+				for i := 0; i < 128; i++ {
+					mask[i] = float32(pol.Mask[i])
+				}
+				pi := make([]float32, 128)
 				pi[pick] = 1
-				var cf [128][]float32
+				cf := make([][]float32, 128)
 				for i := 0; i < 128; i++ {
 					if pol.Mask[i] == 0 || pol.Cands[i] == nil {
 						continue
@@ -136,20 +152,147 @@ func main() {
 					cf[i] = bot.BuildCandidateFeatures(st, seat, pol.Cands[i])
 				}
 				recs = append(recs, record{
-					GameID: gameID,
-					Step:   step,
-					Seat:   seat,
-					Phase:  string(st.Phase),
-					Obs:    obs,
-					Mask:   pol.Mask,
-					Cand:   pol.Cands,
+					GameID:   gameID,
+					Step:     step,
+					Seat:     seat,
+					Phase:    string(st.Phase),
+					Obs:      obs,
+					Mask:     mask,
+					Cand:     pol.Cands[:],
 					CandFeat: cf,
-					Pi:     pi,
-					A:      pick,
-					Z:      -1,
+					Pi:       pi,
+					A:        pick,
+					Z:        -1,
 				})
 				step++
 				st = bot.MustReduce(st, uids[seat], game.EvPlayCards, game.PlayCardsPayload{CardIDs: ids})
+
+			case game.PhaseCallTrump:
+				seat := bot.CurrentActor(st)
+				cands := bot.CallTrumpCandidates(st, seat)
+				obs := bot.EncodeState(st, seat)
+				mask := make([]float32, len(cands))
+				for i := range mask {
+					mask[i] = 1
+				}
+				pi := make([]float32, len(cands))
+				typ, _, ok := d.Decide(st, seat)
+				pick := len(cands) - 1 // default: pass (last candidate)
+				if ok && typ != string(game.EvCallPass) {
+					for i, c := range cands {
+						if c.Kind == "call_trump" {
+							pick = i
+							break
+						}
+					}
+				}
+				pi[pick] = 1
+				recs = append(recs, record{
+					GameID:   gameID,
+					Step:     step,
+					Seat:     seat,
+					Phase:    string(st.Phase),
+					Obs:      obs,
+					Mask:     mask,
+					Cand:     nil,
+					CandFeat: nil,
+					Pi:       pi,
+					A:        pick,
+					Z:        -1,
+				})
+				step++
+				c := cands[pick]
+				if c.Kind == "call_trump" {
+					st = bot.MustReduce(st, uids[seat], game.EvCallTrump,
+						game.CallTrumpPayload{JokerID: c.JokerID, LevelIDs: c.LevelIDs})
+				} else {
+					st = bot.MustReduce(st, uids[seat], game.EvCallPass, struct{}{})
+				}
+
+			case game.PhaseBottom:
+				seat := bot.CurrentActor(st)
+				cands := bot.BottomCandidates(st, seat)
+				obs := bot.EncodeState(st, seat)
+				mask := make([]float32, len(cands))
+				for i := range mask {
+					mask[i] = 1
+				}
+				pi := make([]float32, len(cands))
+				_, raw, ok := d.Decide(st, seat)
+				pick := 0
+				if ok {
+					var p game.PutBottomPayload
+					json.Unmarshal(raw, &p)
+					for i, c := range cands {
+						if idsEqual(c.DiscardIDs, p.DiscardIDs) {
+							pick = i
+							break
+						}
+					}
+				}
+				pi[pick] = 1
+				recs = append(recs, record{
+					GameID:   gameID,
+					Step:     step,
+					Seat:     seat,
+					Phase:    string(st.Phase),
+					Obs:      obs,
+					Mask:     mask,
+					Cand:     nil,
+					CandFeat: nil,
+					Pi:       pi,
+					A:        pick,
+					Z:        -1,
+				})
+				step++
+				st = bot.MustReduce(st, uids[seat], game.EvPutBottom,
+					game.PutBottomPayload{DiscardIDs: cands[pick].DiscardIDs})
+
+			case game.PhaseTrumpFight:
+				seat := bot.CurrentActor(st)
+				cands := bot.TrumpFightCandidates(st, seat)
+				obs := bot.EncodeState(st, seat)
+				mask := make([]float32, len(cands))
+				for i := range mask {
+					mask[i] = 1
+				}
+				pi := make([]float32, len(cands))
+				typ, _, ok := d.Decide(st, seat)
+				pick := len(cands) - 1 // default: pass
+				if ok {
+					for i, c := range cands {
+						if (typ == string(game.EvChangeTrump) && c.Kind == "change_trump") ||
+							(typ == string(game.EvAttackTrump) && c.Kind == "attack_trump") {
+							pick = i
+							break
+						}
+					}
+				}
+				pi[pick] = 1
+				recs = append(recs, record{
+					GameID:   gameID,
+					Step:     step,
+					Seat:     seat,
+					Phase:    string(st.Phase),
+					Obs:      obs,
+					Mask:     mask,
+					Cand:     nil,
+					CandFeat: nil,
+					Pi:       pi,
+					A:        pick,
+					Z:        -1,
+				})
+				step++
+				c := cands[pick]
+				if c.Kind == "change_trump" {
+					st = bot.MustReduce(st, uids[seat], game.EvChangeTrump,
+						game.ChangeTrumpPayload{JokerID: c.JokerID, LevelIDs: c.LevelIDs})
+				} else if c.Kind == "attack_trump" {
+					st = bot.MustReduce(st, uids[seat], game.EvAttackTrump,
+						game.AttackTrumpPayload{JokerIDs: c.JokerIDs})
+				} else {
+					st = bot.MustReduce(st, uids[seat], game.EvCallPass, struct{}{})
+				}
 
 			default:
 				seat := bot.CurrentActor(st)
