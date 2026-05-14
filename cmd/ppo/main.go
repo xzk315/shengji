@@ -120,8 +120,13 @@ func runGame(g int, infer *httpInfer, rng *rand.Rand) []byte {
 			pi[action] = 1
 			logProb = 0
 			value = 0
-			ev, payload, _ := bot.TrumpCandidateToPayload(cands[action])
-			st = bot.MustReduce(st, uids[seat], ev, payload)
+			c := cands[action]
+			if c.Kind == "call_trump" {
+				st = bot.MustReduce(st, uids[seat], game.EvCallTrump,
+					game.CallTrumpPayload{JokerID: c.JokerID, LevelIDs: c.LevelIDs})
+			} else {
+				st = bot.MustReduce(st, uids[seat], game.EvCallPass, struct{}{})
+			}
 
 		case game.PhaseBottom:
 			cands := bot.BottomCandidates(st, seat)
@@ -181,8 +186,16 @@ func runGame(g int, infer *httpInfer, rng *rand.Rand) []byte {
 			pi[action] = 1
 			logProb = 0
 			value = 0
-			ev, payload, _ := bot.TrumpCandidateToPayload(cands[action])
-			st = bot.MustReduce(st, uids[seat], ev, payload)
+			c := cands[action]
+			if c.Kind == "change_trump" {
+				st = bot.MustReduce(st, uids[seat], game.EvChangeTrump,
+					game.ChangeTrumpPayload{JokerID: c.JokerID, LevelIDs: c.LevelIDs})
+			} else if c.Kind == "attack_trump" {
+				st = bot.MustReduce(st, uids[seat], game.EvAttackTrump,
+					game.AttackTrumpPayload{JokerIDs: c.JokerIDs})
+			} else {
+				st = bot.MustReduce(st, uids[seat], game.EvCallPass, struct{}{})
+			}
 
 		case game.PhasePlayTrick:
 			pol, ok := bot.NewDecider(rng.Int63()).BuildPlayTrickPolicy(st, seat)
@@ -192,6 +205,7 @@ func runGame(g int, infer *httpInfer, rng *rand.Rand) []byte {
 			var cf [128][]float32
 			for i := 0; i < 128; i++ {
 				if pol.Mask[i] == 0 || pol.Cands[i] == nil {
+					cf[i] = make([]float32, bot.CandidateFeatDim) // zero vec for masked positions
 					continue
 				}
 				cf[i] = bot.BuildCandidateFeatures(st, seat, pol.Cands[i])
