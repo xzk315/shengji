@@ -94,6 +94,18 @@ func (d *Decider) decideCallTrump(st game.GameState, seat int) (string, json.Raw
 		}
 	}
 
+	used := make(map[int]bool, len(st.UsedForTrumpIDs))
+	for _, id := range st.UsedForTrumpIDs { used[id] = true }
+	if bigJoker != nil && used[bigJoker.ID] { bigJoker = nil }
+	if smallJoker != nil && used[smallJoker.ID] { smallJoker = nil }
+	for s, lv := range levelsBySuit {
+		filtered := lv[:0]
+		for _, c := range lv {
+			if !used[c.ID] { filtered = append(filtered, c) }
+		}
+		levelsBySuit[s] = filtered
+	}
+
 	type cand struct {
 		suit     rules.Suit
 		jokerID  int
@@ -151,6 +163,8 @@ func (d *Decider) decideCallTrump(st game.GameState, seat int) (string, json.Raw
 }
 
 func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.RawMessage, bool) {
+	used := make(map[int]bool, len(st.UsedForTrumpIDs))
+	for _, id := range st.UsedForTrumpIDs { used[id] = true }
 	hand := st.Seats[seat].Hand
 	level := st.Trump.LevelRank
 
@@ -180,6 +194,11 @@ func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.Ra
 	}
 	sort.Slice(bigJokerIDs, func(i, j int) bool { return bigJokerIDs[i] > bigJokerIDs[j] })
 	sort.Slice(smallJokerIDs, func(i, j int) bool { return smallJokerIDs[i] > smallJokerIDs[j] })
+
+	bf := func(ids []int) []int { out := ids[:0]; for _, id := range ids { if !used[id] { out = append(out, id) } }; return out }
+	bigJokerIDs = bf(bigJokerIDs)
+	smallJokerIDs = bf(smallJokerIDs)
+	for s, ids := range levelBySuit { levelBySuit[s] = bf(ids) }
 
 	if st.Trump.Locked {
 		return string(game.EvCallPass), json.RawMessage(`{}`), true
