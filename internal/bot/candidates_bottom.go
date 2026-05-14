@@ -34,7 +34,7 @@ func BottomCandidates(st game.GameState, seat int) []BottomCandidate {
 	cands := make([]BottomCandidate, 0, MaxBottomCandidates)
 	cands = append(cands, bottomFromScored(ss[:8]))
 
-	for k := 0; k < 32 && k+1 < len(ss); k++ {
+	for k := 0; k < 32 && 8+k < len(ss); k++ {
 		base := make([]int, 8)
 		copy(base, idsFromScored(ss[:8]))
 		base[k%8] = ss[8+k].id

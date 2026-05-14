@@ -36,8 +36,13 @@ func CallTrumpCandidates(st game.GameState, seat int) []TrumpCandidate {
 		}
 	}
 
+	used := make(map[int]bool, len(st.UsedForTrumpIDs))
+	for _, id := range st.UsedForTrumpIDs {
+		used[id] = true
+	}
+
 	out := make([]TrumpCandidate, 0, 5)
-	if bigJoker != nil {
+	if bigJoker != nil && !used[bigJoker.ID] {
 		for _, s := range []rules.Suit{rules.Heart, rules.Diamond} {
 			lv := levelsBySuit[s]
 			if len(lv) == 0 {
@@ -48,12 +53,21 @@ func CallTrumpCandidates(st game.GameState, seat int) []TrumpCandidate {
 			if len(lv) >= 2 {
 				ids = []int{lv[0].ID, lv[1].ID}
 			}
+			var cleanIDs []int
+			for _, id := range ids {
+				if !used[id] {
+					cleanIDs = append(cleanIDs, id)
+				}
+			}
+			if len(cleanIDs) == 0 {
+				continue
+			}
 			out = append(out, TrumpCandidate{
-				Kind: "call_trump", JokerID: bigJoker.ID, LevelIDs: ids, Suit: s,
+				Kind: "call_trump", JokerID: bigJoker.ID, LevelIDs: cleanIDs, Suit: s,
 			})
 		}
 	}
-	if smallJoker != nil {
+	if smallJoker != nil && !used[smallJoker.ID] {
 		for _, s := range []rules.Suit{rules.Spade, rules.Club} {
 			lv := levelsBySuit[s]
 			if len(lv) == 0 {
@@ -64,8 +78,17 @@ func CallTrumpCandidates(st game.GameState, seat int) []TrumpCandidate {
 			if len(lv) >= 2 {
 				ids = []int{lv[0].ID, lv[1].ID}
 			}
+			var cleanIDs []int
+			for _, id := range ids {
+				if !used[id] {
+					cleanIDs = append(cleanIDs, id)
+				}
+			}
+			if len(cleanIDs) == 0 {
+				continue
+			}
 			out = append(out, TrumpCandidate{
-				Kind: "call_trump", JokerID: smallJoker.ID, LevelIDs: ids, Suit: s,
+				Kind: "call_trump", JokerID: smallJoker.ID, LevelIDs: cleanIDs, Suit: s,
 			})
 		}
 	}
@@ -93,10 +116,18 @@ func TrumpFightCandidates(st game.GameState, seat int) []TrumpCandidate {
 		}
 	}
 
+	used := make(map[int]bool, len(st.UsedForTrumpIDs))
+	for _, id := range st.UsedForTrumpIDs {
+		used[id] = true
+	}
+
 	out := make([]TrumpCandidate, 0, 5)
 	if !st.Trump.Locked {
 		for _, s := range []rules.Suit{rules.Heart, rules.Diamond} {
 			if len(bigJokerIDs) > 0 && len(levelBySuit[s]) >= 2 {
+				if used[bigJokerIDs[0]] || used[levelBySuit[s][0]] || used[levelBySuit[s][1]] {
+					continue
+				}
 				out = append(out, TrumpCandidate{
 					Kind: "change_trump", JokerID: bigJokerIDs[0],
 					LevelIDs: []int{levelBySuit[s][0], levelBySuit[s][1]}, Suit: s,
@@ -105,6 +136,9 @@ func TrumpFightCandidates(st game.GameState, seat int) []TrumpCandidate {
 		}
 		for _, s := range []rules.Suit{rules.Spade, rules.Club} {
 			if len(smallJokerIDs) > 0 && len(levelBySuit[s]) >= 2 {
+				if used[smallJokerIDs[0]] || used[levelBySuit[s][0]] || used[levelBySuit[s][1]] {
+					continue
+				}
 				out = append(out, TrumpCandidate{
 					Kind: "change_trump", JokerID: smallJokerIDs[0],
 					LevelIDs: []int{levelBySuit[s][0], levelBySuit[s][1]}, Suit: s,
@@ -112,12 +146,12 @@ func TrumpFightCandidates(st game.GameState, seat int) []TrumpCandidate {
 			}
 		}
 	}
-	if len(bigJokerIDs) >= 2 {
+	if len(bigJokerIDs) >= 2 && !used[bigJokerIDs[0]] && !used[bigJokerIDs[1]] {
 		out = append(out, TrumpCandidate{
 			Kind: "attack_trump", JokerIDs: []int{bigJokerIDs[0], bigJokerIDs[1]},
 		})
 	}
-	if len(smallJokerIDs) >= 2 {
+	if len(smallJokerIDs) >= 2 && !used[smallJokerIDs[0]] && !used[smallJokerIDs[1]] {
 		out = append(out, TrumpCandidate{
 			Kind: "attack_trump", JokerIDs: []int{smallJokerIDs[0], smallJokerIDs[1]},
 		})
