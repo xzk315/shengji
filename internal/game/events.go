@@ -10,6 +10,7 @@ const (
 
 	EvStart          ClientEventType = "game.start"
 	EvStartNextRound ClientEventType = "game.start_next_round"
+	EvNewGame        ClientEventType = "game.new_game"
 
 	EvCallTrump   ClientEventType = "game.call_trump"
 	EvCallPass    ClientEventType = "game.call_pass"

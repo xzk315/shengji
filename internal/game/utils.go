@@ -39,6 +39,34 @@ func validateNonEmpty(ids []int) *AppError {
 
 // --- Reduce 工具函数 ---
 
+func isUsedForTrump(st *GameState, cardID int) bool {
+	for _, id := range st.UsedForTrumpIDs {
+		if id == cardID {
+			return true
+		}
+	}
+	return false
+}
+
+// canReachA 判断从 rank 升级 delta 级后是否到达或超过 RA
+func canReachA(rank rules.Rank, delta int) bool {
+	if delta <= 0 {
+		return false
+	}
+	seq := []rules.Rank{rules.R2, rules.R3, rules.R4, rules.R5, rules.R6, rules.R7, rules.R8, rules.R9, rules.R10, rules.RJ, rules.RQ, rules.RK, rules.RA}
+	idx := -1
+	for i, v := range seq {
+		if v == rank {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return false
+	}
+	return idx+delta >= len(seq)-1
+}
+
 func allReady(st *GameState) bool {
 	for i := 0; i < 4; i++ {
 		if st.Seats[i].UID == "" || !st.Seats[i].Ready {
@@ -103,7 +131,8 @@ func refreshCardsSuitClass(st *GameState) {
 			st.Seats[i].Hand[j].SuitClass = rules.ComputeSuitClass(st.Seats[i].Hand[j], st.Trump.Trump)
 		}
 	}
-	for i := 0; i < 8; i++ {
+	// 底牌在发牌后必然有 8 张，但防御性检查
+	for i := 0; i < len(st.Bottom) && i < 8; i++ {
 		st.Bottom[i].SuitClass = rules.ComputeSuitClass(st.Bottom[i], st.Trump.Trump)
 	}
 }

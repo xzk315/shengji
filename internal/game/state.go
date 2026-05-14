@@ -12,6 +12,7 @@ const (
 	PhaseTrumpFight  Phase = "trump_fight"
 	PhasePlayTrick   Phase = "play_trick"
 	PhaseRoundSettle Phase = "round_settle"
+	PhaseGameOver    Phase = "game_over"
 )
 
 type SeatState struct {
@@ -119,6 +120,9 @@ type GameState struct {
 
 	Trump TrumpState `json:"trump"`
 
+	// ---- 已用于定主/改主/攻主的牌ID（同一张牌不可多次参与） ----
+	UsedForTrumpIDs []int `json:"-"` // 本小局内累计
+
 	// ---- 底牌 ----
 	BottomCount     int          `json:"bottomCount"`
 	Bottom          []rules.Card `json:"-"`
@@ -130,6 +134,7 @@ type GameState struct {
 	TrickIndex int        `json:"trickIndex"` // 本小局第几墩，从0开始
 	HideRecord bool       `json:"hideRecord"`
 	Record     Record     `json:"record"` // 记牌功能
+	PlayedIDs  []int      `json:"-"`      // 本小局已公开打出的牌（用于信息集/模拟）；不下发前端
 
 	// ---- 末墩抠底 ----
 	BottomRevealed bool         `json:"bottomRevealed"`         // 是否已经抠/公开底牌（用于断线重连）
@@ -143,4 +148,7 @@ type GameState struct {
 	RoundResultLabel string `json:"roundResultLabel"` // 满分/大胜/过大关/换坐/过小关/不过小关/光头
 	CallerDelta      int    `json:"callerDelta"`      // 坐家升级
 	DefenderDelta    int    `json:"defenderDelta"`    // 打家升级
+
+	// ---- 整局结束展示 ----
+	WinnerTeam int `json:"winnerTeam"` // 获胜队伍 0 or 1，-1 表示未结束
 }

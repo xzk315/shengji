@@ -43,7 +43,10 @@ type ViewState struct {
 	RoundResultLabel string `json:"roundResultLabel"`
 	CallerDelta      int    `json:"callerDelta"`
 	DefenderDelta    int    `json:"defenderDelta"`
-	NextStarterSeat  int    `json:"nextStarterSeat"` // 关键：谁可以点“开始下一局”
+	NextStarterSeat  int    `json:"nextStarterSeat"` // 关键：谁可以点"开始下一局"
+
+	// 整局结束展示（PhaseGameOver 用）
+	WinnerTeam int `json:"winnerTeam"` // 获胜队伍 0 or 1，-1 表示未结束
 
 	MySeat   int            `json:"mySeat"`
 	MyBottom []rules.Card   `json:"myBottom"` // 仅在 PhaseBottom 本人可见
@@ -160,6 +163,9 @@ func MakeView(st GameState, uid string) ViewState {
 		CallerDelta:      st.CallerDelta,
 		DefenderDelta:    st.DefenderDelta,
 		NextStarterSeat:  st.NextStarterSeat, // 关键
+
+		// 整局结束
+		WinnerTeam: st.WinnerTeam,
 	}
 }
 

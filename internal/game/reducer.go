@@ -25,6 +25,8 @@ func Reduce(st GameState, uid string, typ ClientEventType, payload any) (ReduceR
 		return reducePlayTrick(st, uid, typ, payload)
 	case PhaseRoundSettle:
 		return reduceStartNextRound(st, uid, typ, payload)
+	case PhaseGameOver:
+		return reduceGameOver(st, uid, typ, payload)
 	default:
 		return ReduceResult{State: st, Changed: false}, ErrStateWrongPhase.WithInfof("非法游戏阶段 %s", st.Phase)
 	}
@@ -34,6 +36,9 @@ func reduceLobby(st GameState, uid string, typ ClientEventType, payload any) (Re
 	switch typ {
 	case EvSit:
 		p := payload.(SitPayload)
+		if p.Seat < 0 || p.Seat >= 4 {
+			return ReduceResult{State: st}, ErrSeatRange.WithInfof("座位号%d越界", p.Seat)
+		}
 		seat := &st.Seats[p.Seat]
 		if seat.UID != "" && seat.UID != uid {
 			return ReduceResult{State: st}, ErrStateSeatTaken.WithInfof("该座位已有玩家%s", seat.UID)
@@ -107,7 +112,7 @@ func startDeal(st *GameState) {
 	for i := 0; i < 4; i++ {
 		st.Seats[i].Hand = hands[i]
 		st.Seats[i].HandCount = len(hands[i]) // 25张
-		// 发牌阶段：先按“本队级牌 + 无主花色”排序，便于判断能否定主
+		// 发牌阶段：先按"本队级牌 + 无主花色"排序，便于判断能否定主
 		team := st.Seats[i].Team
 		level := st.Teams[team].LevelRank
 		tempTrump := rules.Trump{
@@ -151,6 +156,7 @@ func startDeal(st *GameState) {
 	}
 	st.Points = 0
 	st.Record = Record{}
+	st.PlayedIDs = nil
 
 	// 发牌结束后进入下一阶段（定主）
 	st.Phase = PhaseCallTrump
@@ -219,6 +225,15 @@ func reduceCallTrump(st GameState, uid string, typ ClientEventType, payload any)
 
 	case EvCallTrump:
 		p := payload.(CallTrumpPayload)
+		// 检查王牌是否已用于定主
+		if isUsedForTrump(&st, p.JokerID) {
+			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该王牌已在本局参与过定主/改主/攻主")
+		}
+		for _, id := range p.LevelIDs {
+			if isUsedForTrump(&st, id) {
+				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该级牌已在本局参与过定主/改主/攻主")
+			}
+		}
 		handIdx := NewCardIndex(st.Seats[seat].Hand)
 		joker, ok := handIdx.Get(p.JokerID)
 		if !ok {
@@ -247,7 +262,11 @@ func reduceCallTrump(st GameState, uid string, typ ClientEventType, payload any)
 		st.Trump.CallerSeat = seat
 		st.CallerSeat = seat
 
-		// 修改每张牌的牌域，手牌按“本小局最终级牌 + 主花色”重排
+		// 记录已用于定主的牌ID
+		st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.JokerID)
+		st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.LevelIDs...)
+
+		// 修改每张牌的牌域，手牌按"本小局最终级牌 + 主花色"重排
 		refreshCardsSuitClass(&st)
 		sortAllHands(&st)
 
@@ -267,7 +286,7 @@ func reduceCallTrump(st GameState, uid string, typ ClientEventType, payload any)
 func enterBottomPhase(st *GameState, ownerSeat int) {
 	st.BottomOwnerSeat = ownerSeat
 
-	// 把底牌“复制”进坐家手牌 -> 33张
+	// 把底牌"复制"进坐家手牌 -> 33张
 	st.Seats[ownerSeat].Hand = append(st.Seats[ownerSeat].Hand, st.Bottom...)
 	st.Seats[ownerSeat].HandCount = len(st.Seats[ownerSeat].Hand) // 33张
 	rules.SortHand(st.Seats[ownerSeat].Hand, st.Trump.Trump)
@@ -380,6 +399,15 @@ func reduceTrumpFight(st GameState, uid string, typ ClientEventType, payload any
 		}
 		// 初步校验
 		p := payload.(ChangeTrumpPayload)
+		// 检查牌是否已用于定主
+		if isUsedForTrump(&st, p.JokerID) {
+			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该王牌已在本局参与过定主/改主/攻主")
+		}
+		for _, id := range p.LevelIDs {
+			if isUsedForTrump(&st, id) {
+				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该级牌已在本局参与过定主/改主/攻主")
+			}
+		}
 		joker, ok := handIdx.Get(p.JokerID)
 		if !ok {
 			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("手牌中无此牌")
@@ -400,6 +428,9 @@ func reduceTrumpFight(st GameState, uid string, typ ClientEventType, payload any
 		// 改主成功：只改主花色，不改 LevelRank / CallerSeat
 		st.Trump.HasTrumpSuit = true
 		st.Trump.Suit = trumpSuit
+		// 记录已用于改主的牌ID
+		st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.JokerID)
+		st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.LevelIDs...)
 		refreshCardsSuitClass(&st)
 		sortAllHands(&st)
 		// 改主者成为 bottomOwner，拿当前底牌并扣底
@@ -410,6 +441,12 @@ func reduceTrumpFight(st GameState, uid string, typ ClientEventType, payload any
 	case EvAttackTrump:
 		// 初步校验
 		p := payload.(AttackTrumpPayload)
+		// 检查牌是否已用于定主
+		for _, id := range p.JokerIDs {
+			if isUsedForTrump(&st, id) {
+				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("该王牌已在本局参与过定主/改主/攻主")
+			}
+		}
 		j1, ok := handIdx.Get(p.JokerIDs[0])
 		if !ok {
 			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("手牌中无此牌")
@@ -427,6 +464,8 @@ func reduceTrumpFight(st GameState, uid string, typ ClientEventType, payload any
 		st.Trump.HasTrumpSuit = false
 		st.Trump.Suit = rules.SuitAttack
 		st.Trump.Locked = true
+		// 记录已用于攻主的牌ID
+		st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.JokerIDs...)
 		refreshCardsSuitClass(&st)
 		sortAllHands(&st)
 		// 攻主者成为 bottomOwner，拿底扣底，随后将直接进入游戏
@@ -519,6 +558,16 @@ func leadPlayTrick(st *GameState, seat int, selected []rules.Card) (PlayedMove, 
 	if decomposeErr != nil {
 		return PlayedMove{}, ErrRuleIllegalPlay.WithInfo(decomposeErr.Error())
 	}
+	// 校验分解完整性：所有block中的cards总数应等于selected总数
+	decomposedCount := 0
+	for _, g := range blockGroups {
+		for _, b := range g {
+			decomposedCount += len(b.Cards)
+		}
+	}
+	if decomposedCount != len(selected) {
+		return PlayedMove{}, ErrRuleIllegalPlay.WithInfof("牌型分解不完整，分解%d张但选了%d张", decomposedCount, len(selected))
+	}
 	currentMove := PlayedMove{
 		Seat:      seat,
 		SuitClass: sc,
@@ -558,48 +607,128 @@ func leadPlayTrick(st *GameState, seat int, selected []rules.Card) (PlayedMove, 
 }
 
 // canonicalizeLead 对先手选牌进行甩牌判定
+// 规则：若对手能用同花色的任一子结构压制甩牌中的一部分，甩牌作废并裁剪为可甩出的最大子集
 // 返回：是否甩牌成功、最终出牌、失败原因，错误
 func canonicalizeLead(st *GameState, leaderSeat int, sc rules.SuitClass, intentMove Move) (bool, Move, string, *AppError) {
-	// 对每一种牌型（每个组），取甩牌中该组最小的，与对手最大比
 	groups := intentMove.Blocks
+	// 收集每个对手在该牌域下各类牌型的最大值
+	defMaxBlocks := make([]map[rules.BlockType]rules.Block, 4) // defMaxBlocks[seat][blockType] = 最大block
 	for off := 1; off <= 3; off++ {
 		def := (leaderSeat + off) % 4
-		for _, g := range groups {
-			if len(g) == 0 {
-				continue
+		defHand := st.Seats[def].Hand
+		maxMap := make(map[rules.BlockType]rules.Block)
+		// 对每种牌型查找对手手中最大的
+		for _, bt := range []rules.BlockType{rules.BlockSingle, rules.BlockPair, rules.BlockTractor} {
+			// 拖拉机需要检查各长度
+			if bt == rules.BlockTractor {
+				for tl := 2; tl <= 6; tl++ {
+					defBlocks, err := rules.FindBlocksInHand(defHand, st.Trump.Trump, sc, bt, tl)
+					if err != nil || len(defBlocks) == 0 {
+						continue
+					}
+					key := rules.BlockTractor
+					if existing, ok := maxMap[key]; !ok || defBlocks[0].RankValue > existing.RankValue {
+						maxMap[key] = defBlocks[0]
+					}
+				}
+			} else {
+				defBlocks, err := rules.FindBlocksInHand(defHand, st.Trump.Trump, sc, bt, 0)
+				if err != nil || len(defBlocks) == 0 {
+					continue
+				}
+				if existing, ok := maxMap[bt]; !ok || defBlocks[0].RankValue > existing.RankValue {
+					maxMap[bt] = defBlocks[0]
+				}
 			}
-			throwMin := g[len(g)-1]
-			defHand := st.Seats[def].Hand
-			defBlocks, err := rules.FindBlocksInHand(defHand, st.Trump.Trump, sc, throwMin.Type, throwMin.TractorLen)
-			if err != nil {
-				return false, Move{}, "", ErrSystem.WithInfo(err.Error())
+		}
+		defMaxBlocks[def] = maxMap
+	}
+
+	// 对甩牌中每个block，检查是否有任一对手能压住
+	// 甩牌失败的block被裁剪掉；保留的block组成最终出牌
+	var keptBlocks [][]rules.Block
+	var keptCards []rules.Card
+	failedAny := false
+
+	for _, g := range groups {
+		var groupKept []rules.Block
+		for _, throwBlock := range g {
+			blocked := false
+			// 检查任一对手是否能压制此block
+			for off := 1; off <= 3; off++ {
+				def := (leaderSeat + off) % 4
+				maxMap := defMaxBlocks[def]
+				defMax, ok := maxMap[throwBlock.Type]
+				if !ok {
+					continue
+				}
+				// 对手的最大同牌型 block 能压住此甩牌block
+				cmp, err := rules.CompareTwoBlocks(throwBlock, defMax)
+				if err != nil {
+					continue
+				}
+				if cmp < 0 {
+					// 对手能压制此子结构
+					blocked = true
+					break
+				}
 			}
-			if len(defBlocks) == 0 {
-				continue
+			if !blocked {
+				groupKept = append(groupKept, throwBlock)
+				keptCards = append(keptCards, throwBlock.Cards...)
+			} else {
+				failedAny = true
 			}
-			defMax := defBlocks[0]
-			// 同type、同suitClass，比较大小
-			res, err := rules.CompareTwoBlocks(throwMin, defMax)
-			if err != nil {
-				return false, Move{}, "", ErrSystem.WithInfo(err.Error())
-			}
-			if res < 0 {
-				// 甩牌失败：最终出牌结果=该组最小的 throwMin
-				return false, Move{
-					Blocks:  [][]rules.Block{{throwMin}},
-					Cards:   throwMin.Cards,
-					CardIDs: getIDs(throwMin.Cards),
-				}, fmt.Sprintf("⚠️甩牌失败，原计划甩出%v张%v⚠️", len(intentMove.CardIDs), sc), nil
+		}
+		if len(groupKept) > 0 {
+			keptBlocks = append(keptBlocks, groupKept)
+		}
+	}
+
+	if !failedAny {
+		// 无人可压，甩牌成功
+		return true, intentMove, "甩牌成功", nil
+	}
+
+	// 甩牌失败：裁剪为保留的blocks
+	if len(keptBlocks) == 0 || len(keptCards) == 0 {
+		// 全部被压住，只能出原始甩牌中最小的一个block
+		smallest := findSmallestBlock(groups)
+		return false, Move{
+			Blocks:  [][]rules.Block{{smallest}},
+			Cards:   smallest.Cards,
+			CardIDs: getIDs(smallest.Cards),
+		}, fmt.Sprintf("⚠️甩牌失败，原计划甩出%v张%v⚠️", len(intentMove.CardIDs), sc), nil
+	}
+
+	return false, Move{
+		Blocks:  keptBlocks,
+		Cards:   keptCards,
+		CardIDs: getIDs(keptCards),
+	}, fmt.Sprintf("⚠️甩牌失败，原计划甩出%v张%v，部分被裁剪⚠️", len(intentMove.CardIDs), sc), nil
+}
+
+// findSmallestBlock 在多组blocks中找到RankValue最小的block
+func findSmallestBlock(groups [][]rules.Block) rules.Block {
+	var smallest rules.Block
+	first := true
+	for _, g := range groups {
+		for _, b := range g {
+			if first || b.RankValue < smallest.RankValue {
+				smallest = b
+				first = false
 			}
 		}
 	}
-	// 无人可压，甩牌成功
-	return true, intentMove, "甩牌成功", nil
+	return smallest
 }
 
 // followTrick 后手跟牌处理
-// 跟牌合法性（是否藏牌）：必须“尽可能满足”先手要求（同牌域/主牌域内），并且满足的形态受“优先同牌型，否则次级牌型”约束。
-// 跟牌比较性（是否参与赢墩比较）：只有“整手不垫牌”（同牌域，或全主）时，才进入牌型一致/可比、以及 BiggerSeat 更新。
+// 跟牌合法性（是否藏牌）：必须"尽可能满足"先手要求（同牌域/主牌域内），并且满足的形态受"优先同牌型，否则次级牌型"约束。
+// 此约束由 ValidateHideCheck 的 buildPlans 降级方案和 hardFail 机制显式保证：
+//   - buildPlans 按优先级排列：同结构 > 降级结构（如对子>两单张，拖拉机>对子>单张）
+//   - matchOneSubReq 对"手中有但没出"的牌型返回 hardFail，阻止藏牌
+// 跟牌比较性（是否参与赢墩比较）：只有"整手不垫牌"（同牌域，或全主）时，才进入牌型一致/可比、以及 BiggerSeat 更新。
 func followTrick(st *GameState, seat int, selected []rules.Card) (PlayedMove, *AppError) {
 	leadSeat := st.Trick.LeaderSeat
 	if leadSeat < 0 || leadSeat > 3 {
@@ -614,13 +743,13 @@ func followTrick(st *GameState, seat int, selected []rules.Card) (PlayedMove, *A
 	if len(leadBlocks) == 0 {
 		return PlayedMove{}, ErrSystem.WithInfo("先手 blocks 为空，无法跟牌校验")
 	}
-	// 1) 藏牌校验
+	// 1) 藏牌校验（含同结构优先的显式约束）
 	if err := rules.ValidateHideCheck(st.Seats[seat].Hand, selected, leadBlocks, st.Trump.Trump); err != nil {
 		return PlayedMove{}, ErrRuleIllegalFollow.WithInfo(err.Error())
 	}
 	// 2) 垫牌判定（只按 SuitClass 快判；垫牌不需要分解 blocks）
 	padding, blockComparable, sc := rules.ClassifyPaddingAndComparable(selected, leadSC)
-	// 3) 组装 currentMove（垫牌，不计算Blocks，仅保存 Cards/CardIDs供展示+计分）
+	// 3) 组装 currentMove
 	currentMove := PlayedMove{
 		Seat:      seat,
 		SuitClass: sc,
@@ -632,8 +761,15 @@ func followTrick(st *GameState, seat int, selected []rules.Card) (PlayedMove, *A
 	}
 	if padding {
 		currentMove.Info = "垫牌"
+	} else {
+		// 纯域出牌：分解 blocks 供前端展示和后续比较
+		blockGroups, decomposeErr := rules.DecomposeThrow(selected, st.Trump.Trump, sc)
+		if decomposeErr != nil {
+			return PlayedMove{}, ErrSystem.WithInfo(decomposeErr.Error())
+		}
+		currentMove.Move.Blocks = blockGroups
 	}
-	// 4) 比较计算
+	// 4) 比较计算（仅纯域出牌参与）
 	if blockComparable {
 		if st.Trick.BiggerSeat < 0 {
 			return PlayedMove{}, ErrSystem.WithInfo("跟牌比较出错，非法BiggerSeat")
@@ -648,13 +784,7 @@ func followTrick(st *GameState, seat int, selected []rules.Card) (PlayedMove, *A
 			return PlayedMove{}, ErrRuleIllegalPlay.WithInfo(err.Error())
 		}
 		if win {
-			// 只有获胜才需要进行牌型分解
 			st.Trick.BiggerSeat = seat
-			blockGroups, decomposeErr := rules.DecomposeThrow(selected, st.Trump.Trump, sc)
-			if decomposeErr != nil {
-				return PlayedMove{}, ErrSystem.WithInfo(decomposeErr.Error())
-			}
-			currentMove.Move.Blocks = blockGroups
 		}
 	}
 	return currentMove, nil
@@ -662,7 +792,7 @@ func followTrick(st *GameState, seat int, selected []rules.Card) (PlayedMove, *A
 
 func settleTrickEnd(st *GameState) string {
 	tr := &st.Trick
-	if tr.BiggerSeat < 0 {
+	if tr.BiggerSeat < 0 || tr.BiggerSeat > 3 {
 		tr.BiggerSeat = tr.LeaderSeat
 	}
 	winner := tr.BiggerSeat
@@ -678,6 +808,9 @@ func settleTrickEnd(st *GameState) string {
 		}
 		points += rules.TrickPoints(mv.Move.Cards)
 		updateRecord(st, mv.Move.Cards)
+		for _, c := range mv.Move.Cards {
+			st.PlayedIDs = append(st.PlayedIDs, c.ID)
+		}
 	}
 	if !inCallerGroup(st, winner) {
 		st.Points += points
@@ -700,7 +833,7 @@ func settleTrickEnd(st *GameState) string {
 		notice = fmt.Sprintf("本墩结束，赢家:%d号位（打家），共吃分:%d，打家累计分:%d", winner, points, st.Points)
 	}
 
-	// 末墩抠底：在“所有人手牌为空”时触发
+	// 末墩抠底：在"所有人手牌为空"时触发
 	if isLastTrickAfterThisTrick(st) {
 		st.Trick.TurnSeat = -1
 		digNotice := settleDigBottom(st, winner)
@@ -761,9 +894,36 @@ func settleRoundEnd(st *GameState) string {
 	callerTeam := st.Seats[cs].Team
 	defTeam := 1 - callerTeam
 
-	// 写入升级
+	// 写入升级（先记录旧等级用于判定 game_over）
+	callerOldRank := st.Teams[callerTeam].LevelRank
+	defenderOldRank := st.Teams[defTeam].LevelRank
 	st.Teams[callerTeam].LevelRank = rules.AddRank(st.Teams[callerTeam].LevelRank, out.CallerDelta)
 	st.Teams[defTeam].LevelRank = rules.AddRank(st.Teams[defTeam].LevelRank, out.DefenderDelta)
+
+	// 检测整局结束：某队升级后到达或超过 RA
+	// 由于 AddRank 超过 RA 会 wrap 回 R2，需要用 canReachA 判定
+	winnerTeam := -1
+	if out.CallerDelta > 0 && canReachA(callerOldRank, out.CallerDelta) {
+		winnerTeam = callerTeam
+	} else if out.DefenderDelta > 0 && canReachA(defenderOldRank, out.DefenderDelta) {
+		winnerTeam = defTeam
+	}
+
+	if winnerTeam >= 0 {
+		// 整局结束
+		st.WinnerTeam = winnerTeam
+		st.Phase = PhaseGameOver
+		teamLabel := "⓪②队"
+		if winnerTeam == 1 {
+			teamLabel = "①③队"
+		}
+		notice := fmt.Sprintf(
+			"🎉 整局结束！%s获胜！打家得分=%d，结果=%s",
+			teamLabel, st.Points, out.Label,
+		)
+		return notice
+	}
+
 	// 写入下一局先手
 	st.NextStarterSeat = out.NextStarterSeat
 	st.CallMode = CallModeOrdered
@@ -854,6 +1014,8 @@ func reduceStartNextRound(st GameState, uid string, typ ClientEventType, payload
 	st.BottomOwnerSeat = -1
 	st.BottomCount = 0
 	st.BottomRevealed = false
+	st.PlayedIDs = nil
+	st.UsedForTrumpIDs = nil
 	// st.Bottom / st.Seats[i].Hand 等会在发牌时覆盖（Bottom 是 json:"-" 私有字段）
 
 	// 清理 Trump（下一局重新定主）
@@ -864,4 +1026,52 @@ func reduceStartNextRound(st GameState, uid string, typ ClientEventType, payload
 	startDeal(&st)
 	notice := fmt.Sprintf("玩家%d开始下一小局（第%d局），%d号位优先定主", seat, st.RoundIndex, st.CallerSeat)
 	return ReduceResult{State: st, Changed: true, Notice: notice}, nil
+}
+
+func reduceGameOver(st GameState, uid string, typ ClientEventType, payload any) (ReduceResult, *AppError) {
+	switch typ {
+	case EvNewGame:
+		// 重置整局状态，回到 lobby
+		st.Phase = PhaseLobby
+		st.RoundIndex = 0
+		st.WinnerTeam = -1
+		st.Points = 0
+		st.RoundPointsFinal = 0
+		st.RoundResultLabel = ""
+		st.CallerDelta = 0
+		st.DefenderDelta = 0
+		st.TrickIndex = 0
+		st.Trick = TrickState{}
+		st.BottomOwnerSeat = -1
+		st.BottomCount = 0
+		st.BottomRevealed = false
+		st.BottomReveal = nil
+		st.BottomPoints = 0
+		st.BottomMul = 0
+		st.BottomAward = 0
+		st.PlayedIDs = nil
+		st.Trump = TrumpState{CallerSeat: -1}
+		st.CallMode = CallModeRace
+		st.CallerSeat = -1
+		st.CallTurnSeat = -1
+		st.CallPassMask = 0
+		st.CallPassCount = 0
+		st.FightPassMask = 0
+		st.FightPassCount = 0
+		st.NextStarterSeat = 0
+		st.Record = Record{}
+		// 重置双方级牌
+		st.Teams[0].LevelRank = rules.R2
+		st.Teams[1].LevelRank = rules.R2
+		// 保留座位玩家，清除手牌，取消准备
+		for i := 0; i < 4; i++ {
+			st.Seats[i].Hand = nil
+			st.Seats[i].HandCount = 0
+			st.Seats[i].Ready = false
+		}
+		st.Version++
+		return ReduceResult{State: st, Changed: true, Notice: "新一局已开始，请重新准备"}, nil
+	default:
+		return ReduceResult{State: st}, ErrUnknownEvent.WithInfof("非法事件 %s", typ)
+	}
 }

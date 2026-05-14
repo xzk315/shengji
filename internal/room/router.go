@@ -78,6 +78,8 @@ func ParseClientEvent(typ string, raw json.RawMessage) (game.ClientEventType, an
 		return game.EvPlayCards, p, nil
 	case string(game.EvStartNextRound):
 		return game.EvStartNextRound, struct{}{}, nil
+	case string(game.EvNewGame):
+		return game.EvNewGame, struct{}{}, nil
 	default:
 		return "", nil, game.ErrUnknownEvent.WithInfof("非法事件 %s", typ)
 	}

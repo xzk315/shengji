@@ -146,8 +146,8 @@ func flattenLeadReqs(groups [][]Block) ([]reqBlock, error) {
 	return out, nil
 }
 
-// buildPlans 藏牌查验方案（含降级），为了避免递归消耗，直接写死每个情况的返回值。极端情况（如4连拖拉机）只做简单处理。
-// - Tractor(L长度)：优先 Tractor；否则，递归消解拖拉机和对子
+// buildPlans 藏牌查验方案（含降级），递归生成所有可行的降级方案。
+// - Tractor(L长度)：优先 Tractor；否则按从大拖拉机到小拖拉机+对子+单张递归消解
 // - Pair(2)：优先 Pair；否则 Single×2
 // - Single(1)：仅 Single
 func buildPlans(r reqBlock) [][]subReq {
@@ -163,40 +163,99 @@ func buildPlans(r reqBlock) [][]subReq {
 			},
 		}
 	case BlockTractor:
-		if r.tractorLen == 2 {
-			return [][]subReq{
-				{{bt: BlockTractor, tractorLen: 2, needCards: 4}},
-				{{bt: BlockPair, needCards: 2}, {bt: BlockPair, needCards: 2}},
-				{{bt: BlockPair, needCards: 2}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}},
-				{{bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}},
-			}
-		} else if r.tractorLen == 3 {
-			return [][]subReq{
-				{{bt: BlockTractor, tractorLen: 3, needCards: 6}},
-				{{bt: BlockTractor, tractorLen: 2, needCards: 4}, {bt: BlockPair, needCards: 2}},
-				{{bt: BlockTractor, tractorLen: 2, needCards: 4}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}},
-				{{bt: BlockPair, needCards: 2}, {bt: BlockPair, needCards: 2}, {bt: BlockPair, needCards: 2}},
-				{{bt: BlockPair, needCards: 2}, {bt: BlockPair, needCards: 2}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}},
-				{{bt: BlockPair, needCards: 2}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}},
-				{{bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}, {bt: BlockSingle, needCards: 1}},
-			}
-		} else {
-			// 对于超级拖拉机，可以做简单处理
-			need := r.needCards
-			plan1 := make([]subReq, 0, need-1)
-			plan1 = append(plan1, subReq{bt: BlockPair, needCards: 2})
-			for i := 0; i < need-2; i++ {
-				plan1 = append(plan1, subReq{bt: BlockSingle, needCards: 1})
-			}
-			plan2 := make([]subReq, 0, need)
-			for i := 0; i < r.needCards; i++ {
-				plan2 = append(plan2, subReq{bt: BlockSingle, needCards: 1})
-			}
-			return [][]subReq{plan1, plan2}
-		}
+		return buildTractorPlans(r.tractorLen)
 	default:
 		return [][]subReq{{{bt: r.bt, tractorLen: r.tractorLen, needCards: r.needCards}}}
 	}
+}
+
+// buildTractorPlans 递归生成拖拉机降级方案
+// 核心思路：拖拉机 L 由 L 个连续对子位组成。
+// 每个对子位可以：保持为拖拉机的一部分、作为独立对子、或拆为2个单张。
+// 为了不遗漏，用递归拆解：先尝试保持子拖拉机段，再尝试对子+单张。
+func buildTractorPlans(tractorLen int) [][]subReq {
+	if tractorLen < 2 {
+		return nil
+	}
+	var plans [][]subReq
+	maxPlans := 20
+
+	// 方案0：保持原拖拉机
+	plans = append(plans, []subReq{{bt: BlockTractor, tractorLen: tractorLen, needCards: 2 * tractorLen}})
+
+	// decompose: remainingPairs=剩余对子位，current=已选择的子结构
+	// 对子位只能按整体消费（拖拉机段或对子或2×单张），不能拆半个
+	var decompose func(remainingPairs int, current []subReq)
+	decompose = func(remainingPairs int, current []subReq) {
+		if len(plans) >= maxPlans {
+			return
+		}
+		if remainingPairs == 0 {
+			cp := make([]subReq, len(current))
+			copy(cp, current)
+			plans = append(plans, cp)
+			return
+		}
+		if remainingPairs < 0 {
+			return
+		}
+		// 1) 取一段子拖拉机（2到remainingPairs个对子位）
+		for seg := remainingPairs; seg >= 2; seg-- {
+			next := append(current, subReq{bt: BlockTractor, tractorLen: seg, needCards: 2 * seg})
+			decompose(remainingPairs-seg, next)
+		}
+		// 2) 取一个对子（1个对子位）
+		next := append(current, subReq{bt: BlockPair, needCards: 2})
+		decompose(remainingPairs-1, next)
+
+		// 3) 取两个单张（1个对子位拆为2×单张）
+		next2 := append(current, subReq{bt: BlockSingle, needCards: 1}, subReq{bt: BlockSingle, needCards: 1})
+		decompose(remainingPairs-1, next2)
+	}
+
+	decompose(tractorLen, nil)
+
+	// 去重
+	plans = dedupPlans(plans)
+
+	return plans
+}
+
+// dedupPlans 对 plans 去重（按 subReq 序列的字符串化比较）
+func dedupPlans(plans [][]subReq) [][]subReq {
+	seen := make(map[string]bool)
+	result := make([][]subReq, 0, len(plans))
+	for _, p := range plans {
+		key := planKey(p)
+		if !seen[key] {
+			seen[key] = true
+			result = append(result, p)
+		}
+	}
+	return result
+}
+
+func planKey(p []subReq) string {
+	// 统计各类型出现次数
+	type countKey struct {
+		bt         BlockType
+		tractorLen int
+	}
+	counts := make(map[countKey]int)
+	for _, s := range p {
+		counts[countKey{s.bt, s.tractorLen}]++
+	}
+	// 生成确定性key
+	keys := make([]string, 0, len(counts))
+	for k, v := range counts {
+		keys = append(keys, fmt.Sprintf("%s%d:%d", k.bt, k.tractorLen, v))
+	}
+	sort.Strings(keys)
+	result := ""
+	for _, k := range keys {
+		result += k + ","
+	}
+	return result
 }
 
 // matchOneSubReq：
