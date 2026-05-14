@@ -63,6 +63,65 @@ class Net(nn.Module):
         return logits, v
 
 
+class MultiHeadNet(nn.Module):
+    """Multi-head policy-value network covering all decision phases."""
+    def __init__(self, obs_dim: int, hidden: int = 256, play_cand_dim: int = 24,
+                 bottom_cand_dim: int = 10, trump_cand_dim: int = 8):
+        super().__init__()
+        # Shared encoder
+        self.obs1 = nn.Linear(obs_dim, hidden)
+        self.obs2 = nn.Linear(hidden, hidden)
+
+        # Play trick head (128 candidates x 24-dim features)
+        self.play_c1 = nn.Linear(play_cand_dim, hidden)
+        self.play_c2 = nn.Linear(hidden, hidden)
+        self.play_bias = nn.Parameter(torch.zeros(1))
+
+        # Bottom head (64 candidates x 10-dim features)
+        self.bt_c1 = nn.Linear(bottom_cand_dim, hidden)
+        self.bt_c2 = nn.Linear(hidden, hidden)
+        self.bt_bias = nn.Parameter(torch.zeros(1))
+
+        # Trump head (small candidate count, encode each with MLP)
+        self.trump_c1 = nn.Linear(trump_cand_dim, hidden)
+        self.trump_c2 = nn.Linear(hidden, hidden)
+
+        # Value head (shared)
+        self.v = nn.Linear(hidden, 1)
+
+    def encode_state(self, obs: torch.Tensor) -> torch.Tensor:
+        h = F.relu(self.obs1(obs))
+        h = F.relu(self.obs2(h))
+        return h
+
+    def forward_play(self, h: torch.Tensor, cand_feat: torch.Tensor,
+                     mask: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        c = F.relu(self.play_c1(cand_feat))
+        c = F.relu(self.play_c2(c))
+        logits = (c * h.unsqueeze(2)).sum(dim=-1) + self.play_bias
+        logits = logits.masked_fill(mask <= 0.0, -1e9)
+        v = self.v(h).squeeze(-1)
+        return logits, v
+
+    def forward_bottom(self, h: torch.Tensor, cand_feat: torch.Tensor,
+                       mask: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        c = F.relu(self.bt_c1(cand_feat))
+        c = F.relu(self.bt_c2(c))
+        logits = (c * h.unsqueeze(2)).sum(dim=-1) + self.bt_bias
+        logits = logits.masked_fill(mask <= 0.0, -1e9)
+        v = self.v(h).squeeze(-1)
+        return logits, v
+
+    def forward_trump(self, h: torch.Tensor, cand_feat: torch.Tensor,
+                      mask: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        c = F.relu(self.trump_c1(cand_feat))
+        c = F.relu(self.trump_c2(c))
+        logits = (c * h.unsqueeze(2)).sum(dim=-1) + self.play_bias
+        logits = logits.masked_fill(mask <= 0.0, -1e9)
+        v = self.v(h).squeeze(-1)
+        return logits, v
+
+
 def _split_bucket(game_id: int, step: int, seat: int) -> int:
     x = (game_id ^ (step * 0x9E3779B185EBCA87) ^ (seat * 0xC2B2AE3D27D4EB4F)) & 0xFFFFFFFFFFFFFFFF
     x ^= (x >> 33) & 0xFFFFFFFFFFFFFFFF
