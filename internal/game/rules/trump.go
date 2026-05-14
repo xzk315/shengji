@@ -82,8 +82,8 @@ func ValidateFightTrumpV2(hand []Card, cardIDs []int, usedMap map[int]bool) (isJ
 	if len(cardIDs) != 2 {
 		return false, "", fmt.Errorf("需要2张牌")
 	}
-	c1 := findCardByID(hand, cardIDs[0])
-	c2 := findCardByID(hand, cardIDs[1])
+	c1 := FindCardByID(hand, cardIDs[0])
+	c2 := FindCardByID(hand, cardIDs[1])
 	if c1 == nil || c2 == nil {
 		return false, "", fmt.Errorf("手牌中没有此牌")
 	}
@@ -107,7 +107,7 @@ func ValidateFightTrumpV2(hand []Card, cardIDs []int, usedMap map[int]bool) (isJ
 
 // ValidateSelfProtect 校验自保：同花色另一张级牌
 func ValidateSelfProtect(hand []Card, cardID int, trumpSuit Suit, teamLevel Rank, usedMap map[int]bool) error {
-	c := findCardByID(hand, cardID)
+	c := FindCardByID(hand, cardID)
 	if c == nil {
 		return fmt.Errorf("手牌中没有此牌")
 	}
@@ -123,7 +123,7 @@ func ValidateSelfProtect(hand []Card, cardID int, trumpSuit Suit, teamLevel Rank
 	return nil
 }
 
-func findCardByID(hand []Card, id int) *Card {
+func FindCardByID(hand []Card, id int) *Card {
 	for i := range hand {
 		if hand[i].ID == id {
 			return &hand[i]
