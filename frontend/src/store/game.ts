@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { wsService } from '../services/ws'
 import type { ServerMessage } from '../types/protocol'
+import type { ViewState } from '../types/view'
 
 type MessageItem = {
     id: number
@@ -11,7 +12,7 @@ type MessageItem = {
 export const useGameStore = defineStore('game', {
     state: () => ({
         uid: null as string | null,      // 来自 hello
-        view: null as any,               // ViewState（下一步再强类型）
+        view: null as ViewState | null,   // ViewState 强类型
         connected: false,
 
         messages: [] as MessageItem[],
@@ -28,7 +29,6 @@ export const useGameStore = defineStore('game', {
         },
 
         handleServerMessage(msg: ServerMessage) {
-            // console.log('[WS MESSAGE]', msg)  // Debug专用
             switch (msg.type) {
                 case 'hello':
                     this.uid = msg.uid
@@ -70,9 +70,6 @@ export const useGameStore = defineStore('game', {
         },
 
         disconnect() {
-            // 需要 wsService.close() 已实现
-            // 断开后等待用户再次 connect
-            // 可选：是否清空 view 由你决定（建议不清空，让用户还能看到上一帧）
             wsService.close()
             this.wsStatus = 'closed'
         },

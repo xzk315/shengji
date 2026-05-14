@@ -11,6 +11,7 @@ class WSService {
     private manualClose = false
     private retry = 0
     private retryTimer: number | null = null
+    private _reqId = 0
 
     connect(url: string, handler: MessageHandler, onStatus?: StatusHandler) {
         this.url = url
@@ -70,7 +71,8 @@ class WSService {
             console.warn('[WS] send failed, not open')
             return
         }
-        const evt: ClientEvent<T> = { type, payload }
+        const reqId = `${Date.now()}-${++this._reqId}`
+        const evt: ClientEvent<T> = { type, payload, reqId }
         this.ws.send(JSON.stringify(evt))
     }
 

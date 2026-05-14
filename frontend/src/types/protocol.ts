@@ -1,13 +1,15 @@
 // ===== Server -> Client =====
 
+import type { ViewState } from './view'
+
 export type HelloMsg = {
     type: 'hello'
     uid: string
 }
 
-export type SnapshotMsg<T = any> = {
+export type SnapshotMsg = {
     type: 'snapshot'
-    state: T
+    state: ViewState
 }
 
 export type ErrorMsg = {
@@ -31,4 +33,5 @@ export type ServerMessage =
 export type ClientEvent<T = any> = {
     type: string
     payload: T
+    reqId?: string
 }
