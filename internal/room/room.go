@@ -1,9 +1,12 @@
 package room
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"upgrade-lan/internal/bot"
@@ -41,6 +44,9 @@ type Room struct {
 
 	// 幂等去重：维护最近 reqId 缓存
 	reqIdCache map[string]struct{}
+
+	replayWriter *bufio.Writer
+	replayFile   *os.File
 }
 
 func NewRoom(id string, botCfg BotConfig) *Room {
@@ -67,6 +73,18 @@ func NewRoom(id string, botCfg BotConfig) *Room {
 	st.WinnerTeam = -1
 	st.Trump.CallerSeat = -1
 
+	// Initialize replay log
+	var replayFile *os.File
+	var replayWriter *bufio.Writer
+	if err := os.MkdirAll("data/replay", 0o755); err == nil {
+		date := time.Now().Format("20060102")
+		replayPath := filepath.Join("data", "replay", id+"-"+date+".jsonl")
+		if f, err := os.OpenFile(replayPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			replayFile = f
+			replayWriter = bufio.NewWriterSize(f, 1<<16)
+		}
+	}
+
 	return &Room{
 		id:    id,
 		join:  make(chan transport.Client, 32),
@@ -78,8 +96,10 @@ func NewRoom(id string, botCfg BotConfig) *Room {
 		solo: strings.HasPrefix(strings.ToLower(id), "solo"),
 		bot:  bot.NewDecider(time.Now().UnixNano()),
 
-		botCfg:      botCfg,
-		reqIdCache: make(map[string]struct{}),
+		botCfg:       botCfg,
+		reqIdCache:   make(map[string]struct{}),
+		replayWriter: replayWriter,
+		replayFile:   replayFile,
 	}
 }
 
@@ -185,6 +205,7 @@ func (r *Room) handleEvent(c transport.Client, typ string, raw json.RawMessage, 
 	}
 	if res.Changed {
 		r.state = res.State
+		r.writeReplayLog(c.UID(), typ, raw, res.Notice)
 		if r.solo {
 			r.ensureSoloCallMode()
 			r.ensureSoloBots()
@@ -352,4 +373,36 @@ func (r *Room) pickTrumpFightBotSeat() (int, bool) {
 		return i, true
 	}
 	return -1, false
+}
+
+
+func (r *Room) writeReplayLog(uid string, typ string, raw json.RawMessage, notice string) {
+	if r.replayWriter == nil {
+		return
+	}
+	entry := map[string]interface{}{
+		"roomId":  r.id,
+		"ts":      time.Now().UnixMilli(),
+		"version": r.state.Version,
+		"uid":     uid,
+		"type":    typ,
+		"phase":   string(r.state.Phase),
+	}
+	if len(raw) > 0 {
+		entry["payload"] = json.RawMessage(raw)
+	}
+	if notice != "" {
+		entry["notice"] = notice
+	}
+	b, _ := json.Marshal(entry)
+	r.replayWriter.Write(append(b, '\n'))
+}
+
+func (r *Room) Close() {
+	if r.replayWriter != nil {
+		r.replayWriter.Flush()
+	}
+	if r.replayFile != nil {
+		r.replayFile.Close()
+	}
 }
