@@ -15,8 +15,9 @@ const (
 	EvCallTrump   ClientEventType = "game.call_trump"
 	EvCallPass    ClientEventType = "game.call_pass"
 	EvPutBottom   ClientEventType = "game.put_bottom"
-	EvChangeTrump ClientEventType = "game.change_trump"
-	EvAttackTrump ClientEventType = "game.attack_trump"
+	EvFightTrump  ClientEventType = "game.fight_trump"
+	EvFightPass   ClientEventType = "game.fight_pass"
+	EvSelfProtect ClientEventType = "game.self_protect"
 
 	EvPlayCards ClientEventType = "game.play_cards"
 )
@@ -27,20 +28,40 @@ type SitPayload struct {
 	Seat int `json:"seat"`
 }
 
-// CallTrumpPayload 定主：公开用哪些牌定主
-// levelIds: 1张表示普通定主；2张表示“一对级牌” -> 触发锁主（同色王 + 一对级牌）
 type CallTrumpPayload struct {
-	JokerID  int   `json:"jokerId"`
-	LevelIDs []int `json:"levelIds"` // len=1 or 2
+	CardID int `json:"cardId"`
 }
 
-type ChangeTrumpPayload struct {
-	JokerID  int   `json:"jokerId"`
-	LevelIDs []int `json:"levelIds"` // 必须2张：同花色、同rank
+func (p CallTrumpPayload) Validate() *AppError {
+	if p.CardID <= 0 {
+		return ErrEmptyCards.WithInfo("请选择一张级牌")
+	}
+	return nil
 }
 
-type AttackTrumpPayload struct {
-	JokerIDs []int `json:"jokerIds"` // 必须2张：同 kind（big/big 或 small/small）
+type FightTrumpPayload struct {
+	CardIDs []int `json:"cardIds"`
+}
+
+func (p FightTrumpPayload) Validate() *AppError {
+	if len(p.CardIDs) != 2 {
+		return ErrWrongCardsNum.WithInfof("反主需要2张牌，当前%d张", len(p.CardIDs))
+	}
+	if p.CardIDs[0] == p.CardIDs[1] {
+		return ErrDuplicateIDs.WithInfo("反主需要2张不同的牌")
+	}
+	return nil
+}
+
+type SelfProtectPayload struct {
+	CardID int `json:"cardId"`
+}
+
+func (p SelfProtectPayload) Validate() *AppError {
+	if p.CardID <= 0 {
+		return ErrEmptyCards.WithInfo("请选择一张级牌")
+	}
+	return nil
 }
 
 type PutBottomPayload struct {
@@ -60,41 +81,6 @@ func (p SitPayload) Validate() *AppError {
 	return nil
 }
 
-func (p CallTrumpPayload) Validate() *AppError {
-	if err := validateLenIn(p.LevelIDs, 1, 2); err != nil {
-		return err
-	}
-	if err := validateUnique(p.LevelIDs); err != nil {
-		return err
-	}
-	if p.JokerID < 0 {
-		return ErrWrongCardsNum.WithInfo("缺少定主王牌")
-	}
-	return nil
-}
-
-func (p ChangeTrumpPayload) Validate() *AppError {
-	if err := validateLen(p.LevelIDs, 2); err != nil {
-		return err
-	}
-	if err := validateUnique(p.LevelIDs); err != nil {
-		return err
-	}
-	if p.JokerID < 0 {
-		return ErrWrongCardsNum.WithInfo("缺少定主王牌")
-	}
-	return nil
-}
-
-func (p AttackTrumpPayload) Validate() *AppError {
-	if err := validateLen(p.JokerIDs, 2); err != nil {
-		return err
-	}
-	if err := validateUnique(p.JokerIDs); err != nil {
-		return err
-	}
-	return nil
-}
 
 func (p PutBottomPayload) Validate() *AppError {
 	if err := validateLen(p.DiscardIDs, 8); err != nil {

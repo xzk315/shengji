@@ -31,8 +31,9 @@ type TeamState struct {
 
 type TrumpState struct {
 	rules.Trump
-	Locked     bool `json:"locked"`     // 同色王 + 一对级牌 -> 锁主
-	CallerSeat int  `json:"callerSeat"` // -1 表示无人定主（硬主）
+	CallerSeat    int  `json:"callerSeat"`    // -1 表示无人定主（硬主）
+	SelfProtected bool `json:"selfProtected"`
+	DealerSeat    int  `json:"dealerSeat"`
 }
 
 type CallMode string
