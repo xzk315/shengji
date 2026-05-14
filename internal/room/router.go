@@ -47,25 +47,28 @@ func ParseClientEvent(typ string, raw json.RawMessage) (game.ClientEventType, an
 		}
 		return game.EvPutBottom, p, nil
 
-	case string(game.EvChangeTrump):
-		var p game.ChangeTrumpPayload
+	case string(game.EvFightTrump):
+		var p game.FightTrumpPayload
 		if err := json.Unmarshal(raw, &p); err != nil {
-			return "", nil, game.ErrBadJSON.WithInfo("改主请求解析错误")
+			return "", nil, game.ErrBadJSON.WithInfo("反主请求解析错误")
 		}
 		if err := p.Validate(); err != nil {
 			return "", nil, game.ErrInvalidPayload.WithInfo(err.Error())
 		}
-		return game.EvChangeTrump, p, nil
+		return game.EvFightTrump, p, nil
 
-	case string(game.EvAttackTrump):
-		var p game.AttackTrumpPayload
+	case string(game.EvFightPass):
+		return game.EvFightPass, struct{}{}, nil
+
+	case string(game.EvSelfProtect):
+		var p game.SelfProtectPayload
 		if err := json.Unmarshal(raw, &p); err != nil {
-			return "", nil, game.ErrBadJSON.WithInfo("攻主请求解析错误")
+			return "", nil, game.ErrBadJSON.WithInfo("自保请求解析错误")
 		}
 		if err := p.Validate(); err != nil {
 			return "", nil, game.ErrInvalidPayload.WithInfo(err.Error())
 		}
-		return game.EvAttackTrump, p, nil
+		return game.EvSelfProtect, p, nil
 
 	case string(game.EvPlayCards):
 		var p game.PlayCardsPayload
