@@ -31,7 +31,14 @@ class WSService {
             this.ws = null
         }
 
-        this.ws = new WebSocket(this.url)
+        // 重连时带上已分配的 UID，避免后端分配新 UID 导致丢失座位
+        let url = this.url
+        const storedUid = localStorage.getItem('uid')
+        if (storedUid && !url.includes('uid=')) {
+            url += (url.includes('?') ? '&' : '?') + 'uid=' + encodeURIComponent(storedUid)
+        }
+
+        this.ws = new WebSocket(url)
 
         this.ws.onopen = () => {
             this.retry = 0

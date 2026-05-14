@@ -32,6 +32,7 @@ export const useGameStore = defineStore('game', {
             switch (msg.type) {
                 case 'hello':
                     this.uid = msg.uid
+                    localStorage.setItem('uid', msg.uid)
                     break
 
                 case 'snapshot':
