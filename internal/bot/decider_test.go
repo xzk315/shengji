@@ -295,6 +295,63 @@ func TestKeepScore_TrumpBonus(t *testing.T) {
 	}
 }
 
+// ===== RoundSettle =====
+
+func TestDecideRoundSettle_NextStarter(t *testing.T) {
+	d := NewDecider(42)
+	st := newTestState()
+	st.Phase = game.PhaseRoundSettle
+	st.NextStarterSeat = 0
+
+	typ, _, ok := d.Decide(st, 0)
+	if !ok {
+		t.Fatal("expected ok")
+	}
+	if typ != string(game.EvStartNextRound) {
+		t.Errorf("expected EvStartNextRound, got %s", typ)
+	}
+}
+
+func TestDecideRoundSettle_NotNextStarter(t *testing.T) {
+	d := NewDecider(42)
+	st := newTestState()
+	st.Phase = game.PhaseRoundSettle
+	st.NextStarterSeat = 0
+
+	_, _, ok := d.Decide(st, 1)
+	if ok {
+		t.Error("seat 1 is not next starter, should not decide")
+	}
+}
+
+// ===== Race mode call trump =====
+
+func TestDecideCallTrump_RaceMode(t *testing.T) {
+	d := NewDecider(42)
+	st := newTestState()
+	st.Phase = game.PhaseCallTrump
+	st.CallMode = game.CallModeRace
+	st.Teams[0].LevelRank = rules.R2
+	hand := []rules.Card{
+		{ID: 10, Suit: rules.Spade, Rank: rules.R2},
+	}
+	setHand(&st, 2, hand)
+
+	// seat 2 has level card, should call in race mode
+	typ, raw, ok := d.Decide(st, 2)
+	if !ok {
+		t.Fatal("expected ok in race mode")
+	}
+	if typ != string(game.EvCallTrump) {
+		t.Fatalf("expected EvCallTrump, got %s", typ)
+	}
+	var p game.CallTrumpPayload
+	json.Unmarshal(raw, &p)
+	if p.CardID != 10 {
+		t.Errorf("expected cardID 10, got %d", p.CardID)
+	}
+}
+
 // ===== chooseLeadSingle =====
 
 func TestChooseLeadSingle_PrefersSideSuit(t *testing.T) {

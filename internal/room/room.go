@@ -316,18 +316,26 @@ func (r *Room) maybeScheduleBot() {
 	var ok bool
 	switch r.state.Phase {
 	case game.PhaseCallTrump:
-		if r.state.CallMode != game.CallModeOrdered {
-			return
+		if r.state.CallMode == game.CallModeOrdered {
+			seat, ok = r.state.CallTurnSeat, true
+		} else {
+			// race mode: 任一未 pass 的 bot 可亮主
+			for i := 0; i < 4; i++ {
+				if r.isBotUID(r.state.Seats[i].UID) && (r.state.CallPassMask&(1<<uint(i))) == 0 {
+					seat, ok = i, true
+					break
+				}
+			}
 		}
-		seat, ok = r.state.CallTurnSeat, true
 	case game.PhaseBottom:
 		seat, ok = r.state.BottomOwnerSeat, true
 	case game.PhaseTrumpFight:
 		seat, ok = r.pickTrumpFightBotSeat()
 	case game.PhasePlayTrick:
 		seat, ok = r.state.Trick.TurnSeat, true
+	case game.PhaseRoundSettle:
+		seat, ok = r.state.NextStarterSeat, true
 	case game.PhaseGameOver:
-		// 整局结束后，任意 Bot 座位都可触发新局
 		for i := 0; i < 4; i++ {
 			if r.isBotUID(r.state.Seats[i].UID) {
 				seat, ok = i, true

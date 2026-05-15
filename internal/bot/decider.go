@@ -45,8 +45,12 @@ func (d *Decider) Decide(st game.GameState, seat int) (typ string, raw json.RawM
 			return "", nil, false
 		}
 		return d.decidePlayCards(st, seat)
+	case game.PhaseRoundSettle:
+		if seat == st.NextStarterSeat {
+			return string(game.EvStartNextRound), json.RawMessage(`{}`), true
+		}
+		return "", nil, false
 	case game.PhaseGameOver:
-		// Bot 自动同意开始新局
 		return string(game.EvNewGame), json.RawMessage(`{}`), true
 	default:
 		return "", nil, false
