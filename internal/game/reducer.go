@@ -912,7 +912,10 @@ func computeRoundOutcome(st *GameState) RoundOutcome {
 	if p >= 40 {
 		return RoundOutcome{"过小关", 1, 0, nextSeat}
 	}
-	return RoundOutcome{"不过小关", 2, 0, nextSeat} // 1–39
+	if p >= 5 {
+		return RoundOutcome{"不过小关", 2, 0, nextSeat}
+	}
+	return RoundOutcome{"不过小关", 2, 0, nextSeat} // 1–4
 }
 
 func reduceStartNextRound(st GameState, uid string, typ ClientEventType, payload any) (ReduceResult, *AppError) {
