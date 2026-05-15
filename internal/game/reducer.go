@@ -195,12 +195,13 @@ func reduceCallTrump(st GameState, uid string, typ ClientEventType, payload any)
 		}
 		st.CallPassMask |= bit
 		st.CallPassCount++
-		st.Version++
-
 		if st.CallPassCount >= 4 {
-			// 无人亮主 → 翻底牌第一张定主
 			return flipBottomForTrump(&st)
 		}
+		if st.CallMode == CallModeOrdered {
+			st.CallTurnSeat = (st.CallTurnSeat + 1) % 4
+		}
+		st.Version++
 		return ReduceResult{State: st, Changed: true, Notice: fmt.Sprintf("玩家%d pass", seat)}, nil
 
 	case EvCallTrump:
