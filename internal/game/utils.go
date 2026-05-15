@@ -82,7 +82,7 @@ func TeamOfSeat(seat int) int {
 }
 
 func inCallerGroup(st *GameState, seat int) bool {
-	caller := st.CallerSeat
+	caller := st.Trump.DealerSeat
 	if caller < 0 || caller > 3 || seat < 0 || seat > 3 {
 		return false
 	}

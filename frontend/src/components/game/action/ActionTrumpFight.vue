@@ -1,80 +1,99 @@
 <script setup lang="ts">
 import { useGameStore } from '../../../store/game'
 import { useSelection } from '../../../composables/useSelection'
-import { useGameActions } from '../../../composables/useGameActions'
 import { computed } from 'vue'
 
 const game = useGameStore()
 const { toArray } = useSelection()
-const { splitJokers } = useGameActions()
 const v = computed(() => game.view)
 const mySeat = computed(() => v.value?.mySeat ?? -1)
 
-const canFight = computed(() =>
+const inFightPhase = computed(() =>
   v.value?.phase === 'trump_fight' &&
-  mySeat.value >= 0 &&
-  mySeat.value !== v.value?.bottomOwnerSeat
+  mySeat.value >= 0
 )
 
-const canChange = computed(() => canFight.value && v.value?.trump.locked === false)
-const canAttack = computed(() => canFight.value)
+const dealerSeat = computed(() => v.value?.trump.dealerSeat ?? -1)
+const isDealer = computed(() => mySeat.value === dealerSeat.value)
+const trumpSuit = computed(() => v.value?.trump.suit ?? '')
+const selfProtected = computed(() => v.value?.trump.selfProtected ?? false)
 
-const canPass = computed(() => {
-  if (mySeat.value < 0) return false
-  if (v.value?.phase === 'trump_fight') {
-    if (mySeat.value === v.value?.bottomOwnerSeat) return false
-    return !v.value?.fightPassedSeats?.[mySeat.value]
-  }
-  return false
+const myTeam = computed(() => {
+  if (mySeat.value < 0 || !v.value) return -1
+  return v.value.seats[mySeat.value].team
+})
+const dealerTeam = computed(() => {
+  if (dealerSeat.value < 0 || !v.value) return -1
+  return v.value.seats[dealerSeat.value].team
+})
+const isTeammate = computed(() => myTeam.value === dealerTeam.value)
+
+const teamLevel = computed(() => {
+  if (mySeat.value < 0 || !v.value) return ''
+  return v.value.teams[mySeat.value % 2].levelRank
 })
 
-function changeTrump() {
-  if (!canChange.value) return
+const alreadyPassed = computed(() => {
+  if (mySeat.value < 0 || !v.value) return true
+  return v.value.fightPassedSeats[mySeat.value] === true
+})
+
+const canSelfProtect = computed(() =>
+  inFightPhase.value && isDealer.value && !selfProtected.value
+)
+
+const canFight = computed(() =>
+  inFightPhase.value && !isDealer.value && !isTeammate.value
+)
+
+const canPass = computed(() =>
+  inFightPhase.value && !isDealer.value && !alreadyPassed.value
+)
+
+function selfProtect() {
+  if (!canSelfProtect.value) return
   const ids = toArray()
-  const { jokers, others } = splitJokers(ids)
-  if (jokers.length !== 1) {
-    game.pushMessage('error', '改主：请选择且仅选择 1 张王')
+  const hand = v.value?.myHand?.flat() ?? []
+  if (ids.length !== 1) {
+    game.pushMessage('error', '自保：请选择 1 张与主花色相同的本组级牌')
     return
   }
-  const joker = jokers[0]
-  if (!joker) return
-  if (others.length !== 2) {
-    game.pushMessage('error', '改主：还需选择 2 张级牌')
+  const card = hand.find(c => c.id === ids[0])
+  if (!card) {
+    game.pushMessage('error', '手牌中找不到所选牌')
     return
   }
-  game.sendEvent('game.change_trump', {
-    jokerId: joker.id,
-    levelIds: others.map((c) => c.id),
-  })
+  if (card.rank !== teamLevel.value) {
+    game.pushMessage('error', `必须使用本组级牌（${teamLevel.value}）`)
+    return
+  }
+  if (card.suit !== trumpSuit.value) {
+    game.pushMessage('error', `必须与主花色（${trumpSuit.value}）相同`)
+    return
+  }
+  game.sendEvent('game.self_protect', { cardId: ids[0] })
 }
 
-function attackTrump() {
-  if (!canAttack.value) return
+function fightTrump() {
+  if (!canFight.value) return
   const ids = toArray()
-  const { jokers, others } = splitJokers(ids)
-  if (others.length !== 0) {
-    game.pushMessage('error', '攻主：只能选择王牌（2 张）')
+  if (ids.length !== 2) {
+    game.pushMessage('error', '反主：请选择 2 张牌（一对级牌或一对王）')
     return
   }
-  if (jokers.length !== 2) {
-    game.pushMessage('error', '攻主：请选择正好 2 张王')
-    return
-  }
-  game.sendEvent('game.attack_trump', {
-    jokerIds: jokers.map((c) => c.id),
-  })
+  game.sendEvent('game.fight_trump', { cardIds: ids })
 }
 
-function callPass() {
+function fightPass() {
   if (!canPass.value) return
-  game.sendEvent('game.call_pass', {})
+  game.sendEvent('game.fight_pass', {})
 }
 </script>
 
 <template>
-  <button @click="changeTrump" :disabled="!canChange">改主</button>
-  <button @click="attackTrump" :disabled="!canAttack">攻主</button>
-  <button @click="callPass" :disabled="!canPass">跳过</button>
+  <button v-if="canFight" @click="fightTrump">反主</button>
+  <button v-if="canSelfProtect" @click="selfProtect">自保</button>
+  <button v-if="canPass" @click="fightPass">跳过</button>
 </template>
 
 <style scoped>

@@ -23,9 +23,9 @@ export function useSeatStatus() {
       return idx === view.bottomOwnerSeat ? '扣底中' : '等待扣底'
     }
     if (view.phase === 'trump_fight') {
-      if (idx === view.bottomOwnerSeat) return '等待他人改主/攻主'
+      if (idx === view.bottomOwnerSeat) return '等待反主/自保'
       if (view.fightPassedSeats[idx]) return '已跳过'
-      return '改主/攻主思考中'
+      return '反主/自保思考中'
     }
     if (view.phase === 'play_trick' || view.phase === 'follow_trick') {
       const pm = view.trick?.playedMoves?.[idx]
@@ -42,7 +42,7 @@ export function useSeatStatus() {
     if (!view) return false
     if (view.phase === 'call_trump') {
       if (view.callMode === 'ordered') return idx === view.callTurnSeat
-      return view.trump.callerSeat === -1 && !view.callPassedSeats[idx]
+      return view.trump.dealerSeat === -1 && !view.callPassedSeats[idx]
     }
     if (view.phase === 'bottom') {
       return idx === view.bottomOwnerSeat

@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { useGameStore } from '../../../store/game'
 import { useSelection } from '../../../composables/useSelection'
-import { useGameActions } from '../../../composables/useGameActions'
 import { computed } from 'vue'
 
 const game = useGameStore()
 const { toArray } = useSelection()
-const { splitJokers } = useGameActions()
 const v = computed(() => game.view)
 const mySeat = computed(() => v.value?.mySeat ?? -1)
 
@@ -14,37 +12,44 @@ const canCall = computed(() =>
   v.value?.phase === 'call_trump' &&
   mySeat.value >= 0 &&
   (v.value.callMode === 'race'
-    ? v.value.trump.callerSeat === -1
+    ? v.value.trump.dealerSeat === -1
     : mySeat.value === v.value.callTurnSeat)
 )
+
+const teamLevel = computed(() => {
+  if (mySeat.value < 0 || !v.value) return ''
+  return v.value.teams[mySeat.value % 2].levelRank
+})
 
 function callTrump() {
   if (!canCall.value) return
   const ids = toArray()
-  if (!v.value?.myHand || v.value.myHand.length === 0) {
-    game.pushMessage('error', '手牌尚未同步，无法操作')
+  const hand = v.value?.myHand?.flat() ?? []
+  if (ids.length !== 1) {
+    game.pushMessage('error', '亮主：请选择 1 张本组级牌')
     return
   }
-  const { jokers, others } = splitJokers(ids)
-  if (jokers.length !== 1) {
-    game.pushMessage('error', `定主：请选择且仅选择 1 张王（${ids.length} 张中 ${jokers.length} 张王）`)
+  const card = hand.find(c => c.id === ids[0])
+  if (!card) {
+    game.pushMessage('error', '手牌中找不到所选牌')
     return
   }
-  const joker = jokers[0]
-  if (!joker) return
-  if (others.length !== 1 && others.length !== 2) {
-    game.pushMessage('error', '定主：还需选择 1~2 张级牌')
+  if (card.rank !== teamLevel.value) {
+    game.pushMessage('error', `必须使用本组级牌（${teamLevel.value}）`)
     return
   }
-  game.sendEvent('game.call_trump', {
-    jokerId: joker.id,
-    levelIds: others.map((c) => c.id),
-  })
+  game.sendEvent('game.call_trump', { cardId: ids[0] })
+}
+
+function callPass() {
+  if (!canCall.value) return
+  game.sendEvent('game.call_pass', {})
 }
 </script>
 
 <template>
-  <button @click="callTrump" :disabled="!canCall">定主</button>
+  <button @click="callTrump" :disabled="!canCall">亮主</button>
+  <button @click="callPass" :disabled="!canCall">跳过</button>
 </template>
 
 <style scoped>

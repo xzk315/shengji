@@ -27,7 +27,7 @@ func NewSimState(roomID string) game.GameState {
 	st.CallPassMask = 0
 	st.CallMode = game.CallModeRace
 	st.BottomOwnerSeat = -1
-	st.Trump.CallerSeat = -1
+	st.Trump.DealerSeat = -1
 	st.WinnerTeam = -1
 	return st
 }
@@ -124,7 +124,7 @@ func ParseAction(typ string, raw json.RawMessage) (game.ClientEventType, any, er
 
 // WinningTeam 根据得分判断获胜方（caller 方 或 defender 方）
 func WinningTeam(st game.GameState) int {
-	cs := st.CallerSeat
+	cs := st.Trump.DealerSeat
 	if cs < 0 || cs > 3 {
 		return 0
 	}

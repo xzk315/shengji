@@ -25,7 +25,7 @@ func NewEngine(roomID string) *Engine {
 	st.CallerSeat = -1
 	st.CallTurnSeat = -1
 	st.BottomOwnerSeat = -1
-	st.Trump.CallerSeat = -1
+	st.Trump.DealerSeat = -1
 	return &Engine{state: st}
 }
 

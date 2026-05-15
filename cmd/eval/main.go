@@ -282,20 +282,13 @@ func evalHTTPMatchup(games int, rng *rand.Rand, modelInfer *httpInfer, oppInfer 
 					}
 					obs := bot.EncodeObs(st, seat)
 					mask32 := maskToFloat32(pol.Mask)
-					var cf [][]float32
+					cf := make([][]float32, 128)
 					for i := 0; i < 128; i++ {
 						if pol.Mask[i] == 0 || pol.Cands[i] == nil {
+							cf[i] = make([]float32, bot.CandidateFeatDim)
 							continue
 						}
-						feat := bot.BuildCandidateFeatures(st, seat, pol.Cands[i])
-						for len(cf) <= i {
-							cf = append(cf, nil)
-						}
-						cf[i] = feat
-					}
-					// Pad cf to length of mask32
-					for len(cf) < len(mask32) {
-						cf = append(cf, nil)
+						cf[i] = bot.BuildCandidateFeatures(st, seat, pol.Cands[i])
 					}
 					logits, _, err := modelInfer.Predict(obs, mask32, cf)
 					if err != nil || len(logits) == 0 {
@@ -319,19 +312,13 @@ func evalHTTPMatchup(games int, rng *rand.Rand, modelInfer *httpInfer, oppInfer 
 					}
 					obs := bot.EncodeObs(st, seat)
 					mask32 := maskToFloat32(pol.Mask)
-					var cf [][]float32
+					cf := make([][]float32, 128)
 					for i := 0; i < 128; i++ {
 						if pol.Mask[i] == 0 || pol.Cands[i] == nil {
+							cf[i] = make([]float32, bot.CandidateFeatDim)
 							continue
 						}
-						feat := bot.BuildCandidateFeatures(st, seat, pol.Cands[i])
-						for len(cf) <= i {
-							cf = append(cf, nil)
-						}
-						cf[i] = feat
-					}
-					for len(cf) < len(mask32) {
-						cf = append(cf, nil)
+						cf[i] = bot.BuildCandidateFeatures(st, seat, pol.Cands[i])
 					}
 					logits, _, err := oppInfer.Predict(obs, mask32, cf)
 					if err != nil || len(logits) == 0 {
@@ -422,6 +409,7 @@ func evalMatchup(games int, rng *rand.Rand, baseline *bot.Decider, inf *inferCli
 					var cf [128][]float32
 					for i := 0; i < 128; i++ {
 						if pol.Mask[i] == 0 || pol.Cands[i] == nil {
+							cf[i] = make([]float32, bot.CandidateFeatDim)
 							continue
 						}
 						cf[i] = bot.BuildCandidateFeatures(st, seat, pol.Cands[i])

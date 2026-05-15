@@ -111,7 +111,7 @@ func TestGameOverDetection(t *testing.T) {
 			HasTrumpSuit: false,
 			LevelRank:    rules.RQ,
 		},
-		CallerSeat: -1,
+		DealerSeat: 0,
 	}
 	// 模拟光头（打家 0 分，坐家 +3）
 	st.Points = 0
@@ -151,7 +151,7 @@ func TestGameOverNotTriggered(t *testing.T) {
 			HasTrumpSuit: false,
 			LevelRank:    rules.R2,
 		},
-		CallerSeat: -1,
+		DealerSeat: 0,
 	}
 	st.Points = 40 // 过小关，坐家 +1
 
@@ -195,7 +195,7 @@ func newTestPlayTrickState() GameState {
 		RoundIndex:  0,
 		WinnerTeam:  -1,
 		CallMode:    CallModeOrdered,
-		Trump:       TrumpState{Trump: trump, SelfProtected: true, CallerSeat: 0},
+		Trump:       TrumpState{Trump: trump, SelfProtected: true, DealerSeat: 0},
 		BottomOwnerSeat: 0,
 	}
 	for i := 0; i < 4; i++ {
@@ -320,7 +320,7 @@ func TestIntegration_TrumpBeatsSide(t *testing.T) {
 		Phase:       PhasePlayTrick,
 		CallerSeat:  0,
 		WinnerTeam:  -1,
-		Trump:       TrumpState{Trump: trump, SelfProtected: true, CallerSeat: 0},
+		Trump:       TrumpState{Trump: trump, SelfProtected: true, DealerSeat: 0},
 		BottomOwnerSeat: 0,
 	}
 	for i := 0; i < 4; i++ {
@@ -466,7 +466,7 @@ func TestIntegration_SettleRound(t *testing.T) {
 	st.Teams[1].LevelRank = rules.R2
 	st.Trump = TrumpState{
 		Trump:      rules.Trump{HasTrumpSuit: true, Suit: rules.Spade, LevelRank: rules.R2},
-		CallerSeat: 0,
+		DealerSeat: 0,
 	}
 
 	// 测试各得分段
@@ -515,7 +515,7 @@ func newTestThrowState() GameState {
 		Phase:       PhasePlayTrick,
 		CallerSeat:  0,
 		WinnerTeam:  -1,
-		Trump:       TrumpState{Trump: trump, SelfProtected: true, CallerSeat: 0},
+		Trump:       TrumpState{Trump: trump, SelfProtected: true, DealerSeat: 0},
 		BottomOwnerSeat: 0,
 	}
 	for i := 0; i < 4; i++ {

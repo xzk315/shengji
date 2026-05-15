@@ -143,7 +143,7 @@ func MakeView(st GameState, uid string) ViewState {
 		CallMode:        st.CallMode,
 		CallPassedSeats: passed,
 
-		StarterSeat:   st.CallerSeat,
+		StarterSeat:   st.Trump.DealerSeat,
 		CallTurnSeat:  st.CallTurnSeat,
 		CallPassCount: st.CallPassCount,
 

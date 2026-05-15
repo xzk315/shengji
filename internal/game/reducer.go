@@ -151,7 +151,7 @@ func startDeal(st *GameState) {
 			HasTrumpSuit: false,
 			LevelRank:    rules.RPending,
 		},
-		CallerSeat: -1,
+		DealerSeat: -1,
 	}
 	st.Points = 0
 	st.Record = Record{}
@@ -305,14 +305,6 @@ func reduceBottom(st GameState, uid string, typ ClientEventType, payload any) (R
 	}
 }
 
-func enterTrumpFight(st GameState) GameState {
-	st.FightPassMask = 0
-	st.FightPassCount = 0
-	st.Phase = PhaseTrumpFight
-	st.Version++
-	return st
-}
-
 func reduceTrumpFightV2(st GameState, uid string, typ ClientEventType, payload any) (ReduceResult, *AppError) {
 	seat, err := seatIndexByUID(&st, uid)
 	if err != nil {
@@ -352,7 +344,6 @@ func reduceTrumpFightV2(st GameState, uid string, typ ClientEventType, payload a
 		}
 		// 自保后只能用王反
 		if st.Trump.SelfProtected {
-			// 检查是否是一对王
 			isJoker, _, err := rules.ValidateFightTrumpV2(st.Seats[seat].Hand, p.CardIDs, used)
 			if err != nil || !isJoker {
 				return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("已自保，只能用一对王反")
@@ -368,18 +359,26 @@ func reduceTrumpFightV2(st GameState, uid string, typ ClientEventType, payload a
 		if err != nil {
 			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo(err.Error())
 		}
+		// 强度比较：级牌对(1) < 小王对(2) < 大王对(3)
+		newRank := calcFightRank(hand, p.CardIDs)
+		if newRank <= st.Trump.FightRank {
+			return ReduceResult{State: st}, ErrRuleIllegalTrump.WithInfo("反主牌型强度不足，需要更强的牌型")
+		}
 		st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.CardIDs...)
+		st.Trump.FightRank = newRank
 		if isJokerPair {
 			st.Trump.HasTrumpSuit = false
-			// 硬主，不可再反
 		} else {
 			st.Trump.Suit = newSuit
 		}
-		// 反主不反庄（首局除外，简化处理）
+		// 反主不反庄
 		refreshCardsSuitClass(&st)
 		sortAllHands(&st)
-		enterBottomPhase(&st, dealer)
-		st.Phase = PhaseBottom
+		// 重置反主窗口，允许更强牌型继续反
+		st.FightPassMask = 0
+		st.FightPassCount = 0
+		st.FightPassMask |= uint8(1 << uint(seat))
+		st.FightPassCount = 1
 		st.Version++
 		return ReduceResult{State: st, Changed: true, Notice: fmt.Sprintf("玩家%d反主成功！", seat)}, nil
 
@@ -407,6 +406,21 @@ func reduceTrumpFightV2(st GameState, uid string, typ ClientEventType, payload a
 	default:
 		return ReduceResult{State: st}, ErrUnknownEvent.WithInfof("反主阶段不支持事件 %s", typ)
 	}
+}
+
+func calcFightRank(hand []rules.Card, cardIDs []int) int {
+	c1 := rules.FindCardByID(hand, cardIDs[0])
+	c2 := rules.FindCardByID(hand, cardIDs[1])
+	if c1 == nil || c2 == nil {
+		return 0
+	}
+	if rules.IsBigJoker(*c1) && rules.IsBigJoker(*c2) {
+		return 3
+	}
+	if rules.IsSmallJoker(*c1) && rules.IsSmallJoker(*c2) {
+		return 2
+	}
+	return 1
 }
 
 func reducePlayTrick(st GameState, uid string, typ ClientEventType, payload any) (ReduceResult, *AppError) {
@@ -818,10 +832,10 @@ func settleRoundEnd(st *GameState) string {
 	}
 	out := computeRoundOutcome(st)
 
-	// callerTeam 以 GameState.CallerSeat 所在队为准（硬主也成立）
-	cs := st.CallerSeat
+	// callerTeam 以庄家所在队为准（硬主也成立）
+	cs := st.Trump.DealerSeat
 	if cs < 0 || cs > 3 {
-		return fmt.Sprintf("Fatal! CallerSeat非法取值:%d", cs)
+		return fmt.Sprintf("Fatal! DealerSeat非法取值:%d", cs)
 	}
 	callerTeam := st.Seats[cs].Team
 	defTeam := 1 - callerTeam
@@ -874,14 +888,14 @@ func settleRoundEnd(st *GameState) string {
 		st.RoundPointsFinal, st.RoundResultLabel, st.CallerDelta, st.DefenderDelta, st.NextStarterSeat,
 	)
 	if st.Points >= 80 {
-		notice += fmt.Sprintf("（换坐：叫主起点从%d号位顺延到%d号位）", st.CallerSeat, st.NextStarterSeat)
+		notice += fmt.Sprintf("（换坐：叫主起点从%d号位顺延到%d号位）", st.Trump.DealerSeat, st.NextStarterSeat)
 	}
 	return notice
 }
 
 func computeRoundOutcome(st *GameState) RoundOutcome {
 	p := st.Points
-	callerSeat := st.CallerSeat
+	callerSeat := st.Trump.DealerSeat
 	nextSeat := callerSeat
 	if p >= 80 {
 		nextSeat = (callerSeat + 1) % 4
@@ -951,7 +965,7 @@ func reduceStartNextRound(st GameState, uid string, typ ClientEventType, payload
 	// st.Bottom / st.Seats[i].Hand 等会在发牌时覆盖（Bottom 是 json:"-" 私有字段）
 
 	// 清理 Trump（下一局重新定主）
-	st.Trump = TrumpState{CallerSeat: -1}
+	st.Trump = TrumpState{DealerSeat: -1}
 
 	// 发牌
 	st.Phase = PhaseDealing
@@ -982,7 +996,7 @@ func reduceGameOver(st GameState, uid string, typ ClientEventType, payload any) 
 		st.BottomMul = 0
 		st.BottomAward = 0
 		st.PlayedIDs = nil
-		st.Trump = TrumpState{CallerSeat: -1}
+		st.Trump = TrumpState{DealerSeat: -1}
 		st.CallMode = CallModeRace
 		st.CallerSeat = -1
 		st.CallTurnSeat = -1

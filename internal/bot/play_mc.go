@@ -297,7 +297,7 @@ func pointsUtility(st game.GameState, seat int, winner int, pts int) float64 {
 	if pts <= 0 {
 		return 0
 	}
-	callerTeam := st.Seats[st.CallerSeat].Team
+	callerTeam := st.Seats[st.Trump.DealerSeat].Team
 	defTeam := 1 - callerTeam
 	myTeam := st.Seats[seat].Team
 	winTeam := st.Seats[winner].Team

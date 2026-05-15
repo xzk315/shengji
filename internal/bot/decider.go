@@ -91,6 +91,7 @@ func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.Ra
 		var bigJokers []int
 		var smallJokers []int
 		levelBySuit := make(map[rules.Suit][]int)
+		teamLevel := st.Teams[st.Seats[seat].Team].LevelRank
 		for _, c := range hand {
 			if rules.IsBigJoker(c) {
 				bigJokers = append(bigJokers, c.ID)
@@ -98,7 +99,7 @@ func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.Ra
 			if rules.IsSmallJoker(c) {
 				smallJokers = append(smallJokers, c.ID)
 			}
-			if c.Rank == st.Trump.LevelRank {
+			if c.Rank == teamLevel {
 				levelBySuit[c.Suit] = append(levelBySuit[c.Suit], c.ID)
 			}
 		}
@@ -287,7 +288,7 @@ func chooseLeadSingle(hand []rules.Card) rules.Card {
 }
 
 func shouldTryWin(st game.GameState, seat int, need int) bool {
-	callerTeam := st.Seats[st.CallerSeat].Team
+	callerTeam := st.Seats[st.Trump.DealerSeat].Team
 	myTeam := st.Seats[seat].Team
 	defTeam := 1 - callerTeam
 

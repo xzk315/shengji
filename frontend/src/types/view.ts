@@ -37,8 +37,8 @@ export type TrumpState = {
   hasTrumpSuit: boolean
   suit: Suit
   levelRank: Rank
-  locked: boolean
-  callerSeat: number
+  selfProtected: boolean
+  dealerSeat: number
 }
 
 export type Block = {

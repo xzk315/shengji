@@ -71,7 +71,7 @@ func NewRoom(id string, botCfg BotConfig) *Room {
 	st.CallMode = game.CallModeRace // 首局抢定主
 	st.BottomOwnerSeat = -1
 	st.WinnerTeam = -1
-	st.Trump.CallerSeat = -1
+	st.Trump.DealerSeat = -1
 
 	// Initialize replay log
 	var replayFile *os.File

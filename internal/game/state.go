@@ -31,9 +31,9 @@ type TeamState struct {
 
 type TrumpState struct {
 	rules.Trump
-	CallerSeat    int  `json:"callerSeat"`    // -1 表示无人定主（硬主）
 	SelfProtected bool `json:"selfProtected"`
-	DealerSeat    int  `json:"dealerSeat"`
+	DealerSeat    int  `json:"dealerSeat"` // 庄家
+	FightRank     int  `json:"-"`          // 反主强度: 0=未反, 1=级牌对, 2=小王对, 3=大王对
 }
 
 type CallMode string
