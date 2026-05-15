@@ -212,13 +212,10 @@ func isLastTrickAfterThisTrick(st *GameState) bool {
 // canDigBottom 是否可挖底，返回值：第一个表示是否可挖底，第二个表示原因：1 非末墩赢家 2 本局无人定主 3
 func canDigBottom(st *GameState, winner int) (bool, string) {
 	if inCallerGroup(st, winner) {
-		return false, "打家未能挖底"
+		return false, "庄家方赢得末墩，不抠底"
 	}
-	if st.BottomOwnerSeat == -1 {
-		return false, "本局硬主不可挖底"
-	}
-	if !st.Trump.HasTrumpSuit && st.BottomOwnerSeat >= 0 && st.BottomOwnerSeat%2 == winner%2 {
-		return false, "打家攻主后不可挖底"
+	if st.Trump.FightRank >= 2 {
+		return false, "王对反主后，末墩不抠底"
 	}
 	return true, ""
 }
