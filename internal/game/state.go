@@ -112,7 +112,6 @@ type GameState struct {
 	CallPassMask uint8    `json:"-"`          // bit0..bit3 表示seat是否已pass（内部），用于第一小局判定是否无主
 
 	NextStarterSeat int `json:"-"`             // 跨小局保留：下一小局谁先定主/先手（结算时写）
-	CallerSeat      int `json:"callerSeat"`    // 本小局谁定主
 	CallTurnSeat    int `json:"callTurnSeat"`  // 当前轮到谁定主
 	CallPassCount   int `json:"callPassCount"` // 已pass次数（最多4）
 

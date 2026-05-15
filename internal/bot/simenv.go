@@ -21,7 +21,6 @@ func NewSimState(roomID string) game.GameState {
 	st.Teams[1].LevelRank = rules.R2
 	st.RoundIndex = 0
 	st.NextStarterSeat = 0
-	st.CallerSeat = -1
 	st.CallTurnSeat = -1
 	st.CallPassCount = 0
 	st.CallPassMask = 0

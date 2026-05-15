@@ -22,7 +22,6 @@ func NewEngine(roomID string) *Engine {
 	st.Teams[1].LevelRank = rules.R2
 	st.RoundIndex = 0
 	st.NextStarterSeat = 0
-	st.CallerSeat = -1
 	st.CallTurnSeat = -1
 	st.BottomOwnerSeat = -1
 	st.Trump.DealerSeat = -1
@@ -157,7 +156,7 @@ func (e *Engine) IncVersion() {
 // SetCallMode 设置定主模式（solo 模式特殊逻辑）
 func (e *Engine) SetCallMode(mode CallMode, callerSeat, callTurnSeat int) {
 	e.state.CallMode = mode
-	e.state.CallerSeat = callerSeat
+	e.state.Trump.DealerSeat = callerSeat
 	e.state.CallTurnSeat = callTurnSeat
 	e.state.CallPassMask = 0
 	e.state.CallPassCount = 0

@@ -91,7 +91,6 @@ func TestGameOverDetection(t *testing.T) {
 	// 构造一个处于 round_settle 之前的状态，使得某队升级到 RA
 	st := GameState{
 		Phase:      PhasePlayTrick,
-		CallerSeat: 0,
 		RoundIndex: 10,
 		WinnerTeam: -1,
 		CallMode:   CallModeOrdered,
@@ -133,7 +132,6 @@ func TestGameOverNotTriggered(t *testing.T) {
 	// team 0 是 R2，升级1到 R3，不应触发 game_over
 	st := GameState{
 		Phase:      PhasePlayTrick,
-		CallerSeat: 0,
 		WinnerTeam: -1,
 		CallMode:   CallModeOrdered,
 	}
@@ -191,7 +189,7 @@ func newTestPlayTrickState() GameState {
 	trump := rules.Trump{HasTrumpSuit: true, Suit: rules.Spade, LevelRank: rules.R2}
 	st := GameState{
 		Phase:       PhasePlayTrick,
-		CallerSeat:  0,
+	
 		RoundIndex:  0,
 		WinnerTeam:  -1,
 		CallMode:    CallModeOrdered,
@@ -318,7 +316,7 @@ func TestIntegration_TrumpBeatsSide(t *testing.T) {
 	trump := rules.Trump{HasTrumpSuit: true, Suit: rules.Spade, LevelRank: rules.R2}
 	st := GameState{
 		Phase:       PhasePlayTrick,
-		CallerSeat:  0,
+	
 		WinnerTeam:  -1,
 		Trump:       TrumpState{Trump: trump, SelfProtected: true, DealerSeat: 0},
 		BottomOwnerSeat: 0,
@@ -450,7 +448,7 @@ func TestIntegration_PairPlay(t *testing.T) {
 func TestIntegration_SettleRound(t *testing.T) {
 	st := GameState{
 		Phase:       PhasePlayTrick,
-		CallerSeat:  0,
+	
 		WinnerTeam:  -1,
 		CallMode:    CallModeOrdered,
 		BottomOwnerSeat: 0,
@@ -513,7 +511,7 @@ func newTestThrowState() GameState {
 	trump := rules.Trump{HasTrumpSuit: true, Suit: rules.Spade, LevelRank: rules.R2}
 	st := GameState{
 		Phase:       PhasePlayTrick,
-		CallerSeat:  0,
+	
 		WinnerTeam:  -1,
 		Trump:       TrumpState{Trump: trump, SelfProtected: true, DealerSeat: 0},
 		BottomOwnerSeat: 0,

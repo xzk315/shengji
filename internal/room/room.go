@@ -64,7 +64,6 @@ func NewRoom(id string, botCfg BotConfig) *Room {
 
 	st.RoundIndex = 0
 	st.NextStarterSeat = 0 // 后续小局用（结算写回）
-	st.CallerSeat = -1     //
 	st.CallTurnSeat = -1   // 首局抢定主不需要turn
 	st.CallPassCount = 0
 	st.CallPassMask = 0
@@ -298,7 +297,7 @@ func (r *Room) ensureSoloCallMode() {
 		return
 	}
 	r.state.CallMode = game.CallModeOrdered
-	r.state.CallerSeat = hs
+	r.state.Trump.DealerSeat = hs
 	r.state.CallTurnSeat = hs
 	r.state.CallPassMask = 0
 	r.state.CallPassCount = 0

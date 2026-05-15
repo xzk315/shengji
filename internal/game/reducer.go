@@ -137,13 +137,11 @@ func startDeal(st *GameState) {
 	if st.RoundIndex == 0 {
 		// 第一小局：抢定主
 		st.CallMode = CallModeRace
-		st.CallerSeat = -1
 		st.CallTurnSeat = -1
 	} else {
 		// 后续小局：按上一小局结果决定优先权
 		st.CallMode = CallModeOrdered
-		st.CallerSeat = st.NextStarterSeat
-		st.CallTurnSeat = st.CallerSeat
+		st.CallTurnSeat = st.NextStarterSeat
 	}
 
 	st.Trump = TrumpState{
@@ -175,7 +173,6 @@ func flipBottomForTrump(st *GameState) (ReduceResult, *AppError) {
 	st.Trump.Suit = firstCard.Suit
 	st.Trump.LevelRank = st.Teams[0].LevelRank
 	st.Trump.DealerSeat = 0
-	st.CallerSeat = 0
 	refreshCardsSuitClass(st)
 	sortAllHands(st)
 	enterBottomPhase(st, 0)
@@ -228,7 +225,6 @@ func reduceCallTrump(st GameState, uid string, typ ClientEventType, payload any)
 		st.Trump.Suit = c.Suit
 		st.Trump.LevelRank = teamLevel
 		st.Trump.DealerSeat = seat
-		st.CallerSeat = seat
 		st.UsedForTrumpIDs = append(st.UsedForTrumpIDs, p.CardID)
 		refreshCardsSuitClass(&st)
 		sortAllHands(&st)
@@ -287,9 +283,6 @@ func reduceBottom(st GameState, uid string, typ ClientEventType, payload any) (R
 
 		// V2: 反主已在前一阶段完成，扣底后直接进入出牌阶段
 		leaderSeat := st.Trump.DealerSeat
-		if leaderSeat < 0 {
-			leaderSeat = st.CallerSeat
-		}
 		st.Phase = PhasePlayTrick
 		st.Trick = TrickState{
 			LeaderSeat: leaderSeat,
@@ -939,8 +932,7 @@ func reduceStartNextRound(st GameState, uid string, typ ClientEventType, payload
 	// ---- 跨小局推进：RoundIndex + 清场 ----
 	st.RoundIndex++
 
-	// 下一局 ordered 定主起点：CallerSeat = NextStarterSeat
-	st.CallerSeat = st.NextStarterSeat
+	// 下一局 ordered 定主起点
 	st.CallTurnSeat = st.NextStarterSeat
 	st.CallPassMask = 0
 	st.CallPassCount = 0
@@ -970,7 +962,7 @@ func reduceStartNextRound(st GameState, uid string, typ ClientEventType, payload
 	// 发牌
 	st.Phase = PhaseDealing
 	startDeal(&st)
-	notice := fmt.Sprintf("玩家%d开始下一小局（第%d局），%d号位优先定主", seat, st.RoundIndex, st.CallerSeat)
+	notice := fmt.Sprintf("玩家%d开始下一小局（第%d局），%d号位优先定主", seat, st.RoundIndex, st.NextStarterSeat)
 	return ReduceResult{State: st, Changed: true, Notice: notice}, nil
 }
 
@@ -998,7 +990,6 @@ func reduceGameOver(st GameState, uid string, typ ClientEventType, payload any) 
 		st.PlayedIDs = nil
 		st.Trump = TrumpState{DealerSeat: -1}
 		st.CallMode = CallModeRace
-		st.CallerSeat = -1
 		st.CallTurnSeat = -1
 		st.CallPassMask = 0
 		st.CallPassCount = 0
