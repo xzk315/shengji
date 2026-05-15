@@ -91,7 +91,6 @@ func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.Ra
 	dealer := st.Trump.DealerSeat
 	if seat != dealer && st.Seats[seat].Team != st.Seats[dealer].Team {
 		hand := st.Seats[seat].Hand
-		// 找一对大王
 		var bigJokers []int
 		var smallJokers []int
 		levelBySuit := make(map[rules.Suit][]int)
@@ -107,22 +106,22 @@ func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.Ra
 				levelBySuit[c.Suit] = append(levelBySuit[c.Suit], c.ID)
 			}
 		}
-		// 一对级牌
-		for _, ids := range levelBySuit {
-			if len(ids) >= 2 {
-				p := game.FightTrumpPayload{CardIDs: []int{ids[0], ids[1]}}
-				b, _ := json.Marshal(p)
-				return string(game.EvFightTrump), b, true
+		// 自保后只能用王反
+		if !st.Trump.SelfProtected && st.Trump.FightRank < 1 {
+			for _, ids := range levelBySuit {
+				if len(ids) >= 2 {
+					p := game.FightTrumpPayload{CardIDs: []int{ids[0], ids[1]}}
+					b, _ := json.Marshal(p)
+					return string(game.EvFightTrump), b, true
+				}
 			}
 		}
-		// 一对小王
-		if len(smallJokers) >= 2 {
+		if st.Trump.FightRank < 2 && len(smallJokers) >= 2 {
 			p := game.FightTrumpPayload{CardIDs: []int{smallJokers[0], smallJokers[1]}}
 			b, _ := json.Marshal(p)
 			return string(game.EvFightTrump), b, true
 		}
-		// 一对大王
-		if len(bigJokers) >= 2 {
+		if st.Trump.FightRank < 3 && len(bigJokers) >= 2 {
 			p := game.FightTrumpPayload{CardIDs: []int{bigJokers[0], bigJokers[1]}}
 			b, _ := json.Marshal(p)
 			return string(game.EvFightTrump), b, true
