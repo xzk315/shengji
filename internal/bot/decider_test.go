@@ -173,11 +173,13 @@ func TestDecideTrumpFight_LevelPair(t *testing.T) {
 	st.Seats[3].Team = 1 // 不同队
 	st.Teams[1].LevelRank = rules.R2
 
-	// 对手 seat 3，有同花色一对级牌
+	// 对手 seat 3，有同花色一对级牌 + 3张同花色副牌
 	hand := []rules.Card{
 		{ID: 20, Suit: rules.Spade, Rank: rules.R2},
 		{ID: 21, Suit: rules.Spade, Rank: rules.R2},
-		{ID: 22, Suit: rules.Club, Rank: rules.R3},
+		{ID: 22, Suit: rules.Spade, Rank: rules.R4},
+		{ID: 23, Suit: rules.Spade, Rank: rules.R5},
+		{ID: 24, Suit: rules.Spade, Rank: rules.R6},
 	}
 	setHand(&st, 3, hand)
 
@@ -194,6 +196,34 @@ func TestDecideTrumpFight_LevelPair(t *testing.T) {
 	}
 	if len(p.CardIDs) != 2 {
 		t.Fatalf("expected 2 cards, got %d", len(p.CardIDs))
+	}
+}
+
+func TestDecideTrumpFight_NotWorthFighting(t *testing.T) {
+	d := NewDecider(42)
+	st := newTestState()
+	st.Phase = game.PhaseTrumpFight
+	st.Trump.HasTrumpSuit = true
+	st.Trump.Suit = rules.Heart
+	st.Trump.LevelRank = rules.R3
+	st.Trump.DealerSeat = 0
+	st.Seats[0].Team = 0
+	st.Seats[3].Team = 1
+	st.Teams[1].LevelRank = rules.R2
+
+	// 只有一对级牌，没有同花色副牌 → 不值得反
+	hand := []rules.Card{
+		{ID: 20, Suit: rules.Spade, Rank: rules.R2},
+		{ID: 21, Suit: rules.Spade, Rank: rules.R2},
+	}
+	setHand(&st, 3, hand)
+
+	typ, _, ok := d.decideTrumpFight(st, 3)
+	if !ok {
+		t.Fatal("expected ok")
+	}
+	if typ != string(game.EvFightPass) {
+		t.Errorf("not worth fighting, expected EvFightPass, got %s", typ)
 	}
 }
 

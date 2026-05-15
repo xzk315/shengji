@@ -108,8 +108,8 @@ func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.Ra
 		}
 		// 自保后只能用王反
 		if !st.Trump.SelfProtected && st.Trump.FightRank < 1 {
-			for _, ids := range levelBySuit {
-				if len(ids) >= 2 {
+			for suit, ids := range levelBySuit {
+				if len(ids) >= 2 && worthFightingWithSuit(hand, suit, st.Trump) {
 					p := game.FightTrumpPayload{CardIDs: []int{ids[0], ids[1]}}
 					b, _ := json.Marshal(p)
 					return string(game.EvFightTrump), b, true
@@ -137,13 +137,26 @@ func (d *Decider) decidePutBottom(st game.GameState, seat int) (string, json.Raw
 	if len(hand) != 33 {
 		return "", nil, false
 	}
+
+	// 找出所有对子，避免拆散
+	pairBonus := make(map[int]int, len(hand))
+	for i := 0; i < len(hand); i++ {
+		for j := i + 1; j < len(hand); j++ {
+			a, b := hand[i], hand[j]
+			if a.Rank == b.Rank && a.Suit == b.Suit {
+				pairBonus[a.ID] = 500
+				pairBonus[b.ID] = 500
+			}
+		}
+	}
+
 	type scored struct {
 		id    int
 		score int
 	}
 	ss := make([]scored, 0, len(hand))
 	for _, c := range hand {
-		s := keepScore(c, st.Trump.Trump)
+		s := keepScore(c, st.Trump.Trump) + pairBonus[c.ID]
 		ss = append(ss, scored{id: c.ID, score: s})
 	}
 	sort.SliceStable(ss, func(i, j int) bool {
@@ -235,6 +248,17 @@ func (d *Decider) decidePlayCards(st game.GameState, seat int) (string, json.Raw
 	p := game.PlayCardsPayload{CardIDs: ids}
 	b, _ := json.Marshal(p)
 	return string(game.EvPlayCards), b, true
+}
+
+// worthFightingWithSuit 判断反主换花色是否值得：新花色手牌数 >= 3 才有价值。
+func worthFightingWithSuit(hand []rules.Card, suit rules.Suit, trump game.TrumpState) bool {
+	count := 0
+	for _, c := range hand {
+		if c.Suit == suit && c.Rank != trump.LevelRank {
+			count++
+		}
+	}
+	return count >= 3
 }
 
 func keepScore(c rules.Card, t rules.Trump) int {
