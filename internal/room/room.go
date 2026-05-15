@@ -194,6 +194,10 @@ func (r *Room) handleEvent(c transport.Client, typ string, raw json.RawMessage, 
 	if err != nil {
 		slog.Warn(err.Error())
 		_ = c.SendJSON(game.NewErrorMsg(err))
+		if r.isBotUID(c.UID()) {
+			r.botPendingVersion = 0 // 允许 maybeScheduleBot 重试
+			r.maybeScheduleBot()
+		}
 		return
 	}
 	if res.Notice != "" {

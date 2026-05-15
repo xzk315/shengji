@@ -77,8 +77,15 @@ func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.Ra
 	// 庄家自保优先
 	if seat == st.Trump.DealerSeat && !st.Trump.SelfProtected {
 		hand := st.Seats[seat].Hand
+		usedForTrump := make(map[int]bool, len(st.UsedForTrumpIDs))
+		for _, id := range st.UsedForTrumpIDs {
+			usedForTrump[id] = true
+		}
 		teamLevel := st.Teams[st.Seats[seat].Team].LevelRank
 		for _, c := range hand {
+			if usedForTrump[c.ID] {
+				continue
+			}
 			if c.Rank == teamLevel && c.Suit == st.Trump.Suit {
 				p := game.SelfProtectPayload{CardID: c.ID}
 				b, _ := json.Marshal(p)
@@ -91,11 +98,18 @@ func (d *Decider) decideTrumpFight(st game.GameState, seat int) (string, json.Ra
 	dealer := st.Trump.DealerSeat
 	if seat != dealer && st.Seats[seat].Team != st.Seats[dealer].Team {
 		hand := st.Seats[seat].Hand
+		used := make(map[int]bool, len(st.UsedForTrumpIDs))
+		for _, id := range st.UsedForTrumpIDs {
+			used[id] = true
+		}
 		var bigJokers []int
 		var smallJokers []int
 		levelBySuit := make(map[rules.Suit][]int)
 		teamLevel := st.Teams[st.Seats[seat].Team].LevelRank
 		for _, c := range hand {
+			if used[c.ID] {
+				continue
+			}
 			if rules.IsBigJoker(c) {
 				bigJokers = append(bigJokers, c.ID)
 			}
