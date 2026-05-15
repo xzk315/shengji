@@ -16,9 +16,8 @@ const phaseText: Record<string, string> = {
   dealing: '发牌',
   call_trump: '定主',
   bottom: '扣底',
-  trump_fight: '攻改',
+  trump_fight: '反主/自保',
   play_trick: '出牌',
-  follow_trick: '跟牌',
   round_settle: '小局结束',
 }
 const nextRoundOwner = computed(() => v.value?.nextStarterSeat ?? -1)
@@ -59,15 +58,15 @@ function seatLabel(idx: number): string {
       <strong>主牌</strong>
       <span
           v-if="trump.hasTrumpSuit && trumpSuitInfo"
-          :class="{ locked: trump.locked }"
+          :class="{ 'self-protected': trump.selfProtected }"
       >
           {{ trumpSuitInfo.symbol }}
       </span>
       <span v-else class="trump-badge hard">硬主</span>
     </span>
 
-        <span v-if="trump.locked" class="tag warn">
-      🔒锁主
+        <span v-if="trump.selfProtected" class="tag warn">
+      🛡️已自保
     </span>
 
         <span
@@ -156,7 +155,7 @@ function seatLabel(idx: number): string {
   border-color: #4da3ff;   /* 用你已有的 notice 蓝 */
 }
 
-.trump-badge.locked {
+.trump-badge.self-protected {
   box-shadow: 0 0 0 2px rgba(77, 163, 255, 0.5);
 }
 

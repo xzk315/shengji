@@ -27,7 +27,7 @@ export function useSeatStatus() {
       if (view.fightPassedSeats[idx]) return '已跳过'
       return '反主/自保思考中'
     }
-    if (view.phase === 'play_trick' || view.phase === 'follow_trick') {
+    if (view.phase === 'play_trick' ) {
       const pm = view.trick?.playedMoves?.[idx]
       const hasPlayed = !!pm
       if (hasPlayed) return idx === view.trick?.leaderSeat ? '已先手出牌' : '已出牌'
@@ -51,7 +51,7 @@ export function useSeatStatus() {
       if (idx === view.bottomOwnerSeat) return false
       return !view.fightPassedSeats[idx]
     }
-    if (view.phase === 'play_trick' || view.phase === 'follow_trick') {
+    if (view.phase === 'play_trick' ) {
       return idx === view.trick?.turnSeat
     }
     return false
