@@ -905,13 +905,13 @@ func computeRoundOutcome(st *GameState) RoundOutcome {
 		return RoundOutcome{"光头", 3, 0, nextSeat} // nextSeat 在 p>=80? 不会，0<80，因此仍是 callerSeat
 	}
 	if p >= 200 {
-		return RoundOutcome{"满分", 0, 3, nextSeat}
+		return RoundOutcome{"满分", 0, 4, nextSeat}
 	}
 	if p >= 160 {
-		return RoundOutcome{"大胜", 0, 2, nextSeat}
+		return RoundOutcome{"大胜", 0, 3, nextSeat}
 	}
 	if p >= 120 {
-		return RoundOutcome{"过大关", 0, 1, nextSeat}
+		return RoundOutcome{"过大关", 0, 2, nextSeat}
 	}
 	if p >= 80 {
 		return RoundOutcome{"换坐", 0, 0, nextSeat}
