@@ -127,7 +127,7 @@ func sortAllHands(st *GameState) {
 	}
 }
 
-// 在定主/改主/攻主后，重新修改每张牌的SuitClass
+// 在亮主/反主后，重新修改每张牌的SuitClass
 func refreshCardsSuitClass(st *GameState) {
 	for i := 0; i < 4; i++ {
 		for j := range st.Seats[i].Hand {

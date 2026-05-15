@@ -115,12 +115,12 @@ type GameState struct {
 	CallTurnSeat    int `json:"callTurnSeat"`  // 当前轮到谁定主
 	CallPassCount   int `json:"callPassCount"` // 已pass次数（最多4）
 
-	FightPassMask  uint8 `json:"-"` // 改主攻主
+	FightPassMask  uint8 `json:"-"` // 反主/自保跳过标记
 	FightPassCount int   `json:"fightPassCount"`
 
 	Trump TrumpState `json:"trump"`
 
-	// ---- 已用于定主/改主/攻主的牌ID（同一张牌不可多次参与） ----
+	// ---- 已用于亮主/反主/自保的牌ID（同一张牌不可多次参与） ----
 	UsedForTrumpIDs []int `json:"-"` // 本小局内累计
 
 	// ---- 底牌 ----

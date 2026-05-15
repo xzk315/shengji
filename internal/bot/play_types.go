@@ -38,7 +38,7 @@ func hasDupSorted(ids []int) bool {
 	return false
 }
 
-// TrumpCandidate 定主/改主/攻主候选
+// TrumpCandidate 亮主/反主/自保候选
 type TrumpCandidate struct {
 	Kind     string     `json:"kind"`
 	CardID   int        `json:"cardId,omitempty"`

@@ -5,271 +5,6 @@ import (
 )
 
 // ============================
-// ValidateCallTrump 定主校验
-// ============================
-
-func TestValidateCallTrump_RedMaster_Success(t *testing.T) {
-	// 红大王 + ♥ 级牌，定主成功
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	levelCards := []Card{
-		{ID: 0, Suit: Heart, Rank: R5},
-		{ID: 54, Suit: Heart, Rank: R5},
-	}
-	suit, locked, err := ValidateCallTrump(R5, joker, levelCards)
-	if err != nil {
-		t.Fatalf("ValidateCallTrump() error = %v, want nil", err)
-	}
-	if suit != Heart {
-		t.Errorf("suit = %v, want Heart", suit)
-	}
-	if !locked {
-		t.Errorf("locked = false, want true (一对级牌应锁主)")
-	}
-}
-
-func TestValidateCallTrump_BlackMaster_Success(t *testing.T) {
-	// 黑小王 + ♠ 级牌，定主成功
-	joker := Card{ID: 102, Suit: SmallJoker, Rank: RSJ}
-	levelCards := []Card{
-		{ID: 13, Suit: Spade, Rank: R6},
-		{ID: 67, Suit: Spade, Rank: R6},
-	}
-	suit, locked, err := ValidateCallTrump(R6, joker, levelCards)
-	if err != nil {
-		t.Fatalf("ValidateCallTrump() error = %v, want nil", err)
-	}
-	if suit != Spade {
-		t.Errorf("suit = %v, want Spade", suit)
-	}
-	if !locked {
-		t.Errorf("locked = false, want true")
-	}
-}
-
-func TestValidateCallTrump_SingleLevel_Success(t *testing.T) {
-	// 单张级牌，不锁主
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	levelCards := []Card{
-		{ID: 1, Suit: Diamond, Rank: R7},
-	}
-	suit, locked, err := ValidateCallTrump(R7, joker, levelCards)
-	if err != nil {
-		t.Fatalf("ValidateCallTrump() error = %v, want nil", err)
-	}
-	if suit != Diamond {
-		t.Errorf("suit = %v, want Diamond", suit)
-	}
-	if locked {
-		t.Errorf("locked = true, want false (单张级牌不应锁主)")
-	}
-}
-
-func TestValidateCallTrump_LevelMismatch(t *testing.T) {
-	// 级牌不匹配本队级数
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	levelCards := []Card{
-		{ID: 0, Suit: Heart, Rank: R9}, // 本队级数为 5，这里却是 9
-	}
-	_, _, err := ValidateCallTrump(R5, joker, levelCards)
-	if err == nil {
-		t.Error("ValidateCallTrump() error = nil, want error (级牌不匹配)")
-	}
-}
-
-func TestValidateCallTrump_DifferentSuits(t *testing.T) {
-	// 两张级牌花色不一致
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	levelCards := []Card{
-		{ID: 0, Suit: Heart, Rank: R5},
-		{ID: 13, Suit: Spade, Rank: R5}, // 花色不同
-	}
-	_, _, err := ValidateCallTrump(R5, joker, levelCards)
-	if err == nil {
-		t.Error("ValidateCallTrump() error = nil, want error (级牌花色不一致)")
-	}
-}
-
-func TestValidateCallTrump_ColorMismatch_BigJokerWithBlack(t *testing.T) {
-	// 红大王 + 黑级牌，颜色不匹配
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	levelCards := []Card{
-		{ID: 13, Suit: Spade, Rank: R5},
-		{ID: 67, Suit: Spade, Rank: R5},
-	}
-	_, _, err := ValidateCallTrump(R5, joker, levelCards)
-	if err == nil {
-		t.Error("ValidateCallTrump() error = nil, want error (红大王不能配黑级牌)")
-	}
-}
-
-func TestValidateCallTrump_ColorMismatch_SmallJokerWithRed(t *testing.T) {
-	// 黑小王 + 红级牌，颜色不匹配
-	joker := Card{ID: 102, Suit: SmallJoker, Rank: RSJ}
-	levelCards := []Card{
-		{ID: 0, Suit: Heart, Rank: R6},
-		{ID: 54, Suit: Heart, Rank: R6},
-	}
-	_, _, err := ValidateCallTrump(R6, joker, levelCards)
-	if err == nil {
-		t.Error("ValidateCallTrump() error = nil, want error (黑小王不能配红级牌)")
-	}
-}
-
-func TestValidateCallTrump_LevelCardIsJoker(t *testing.T) {
-	// 级牌不能是大王或小王
-	joker := Card{ID: 0, Suit: Heart, Rank: R5}
-	levelCards := []Card{
-		{ID: 104, Suit: BigJoker, Rank: RBJ}, // 级牌是大王，非法
-	}
-	_, _, err := ValidateCallTrump(R5, joker, levelCards)
-	if err == nil {
-		t.Error("ValidateCallTrump() error = nil, want error (级牌不能是大王)")
-	}
-}
-
-// ============================
-// ValidateChangeTrump 改主校验
-// ============================
-
-func TestValidateChangeTrump_RedSuccess(t *testing.T) {
-	// 红大王 + 一对 ♦ 级牌 → 主花色变为 ♦
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	c1 := Card{ID: 1, Suit: Diamond, Rank: R7}
-	c2 := Card{ID: 55, Suit: Diamond, Rank: R7}
-	suit, err := ValidateChangeTrump(R7, joker, c1, c2)
-	if err != nil {
-		t.Fatalf("ValidateChangeTrump() error = %v, want nil", err)
-	}
-	if suit != Diamond {
-		t.Errorf("suit = %v, want Diamond", suit)
-	}
-}
-
-func TestValidateChangeTrump_BlackSuccess(t *testing.T) {
-	// 黑小王 + 一对 ♣ 级牌 → 主花色变为 ♣
-	joker := Card{ID: 102, Suit: SmallJoker, Rank: RSJ}
-	c1 := Card{ID: 2, Suit: Club, Rank: R8}
-	c2 := Card{ID: 56, Suit: Club, Rank: R8}
-	suit, err := ValidateChangeTrump(R8, joker, c1, c2)
-	if err != nil {
-		t.Fatalf("ValidateChangeTrump() error = %v, want nil", err)
-	}
-	if suit != Club {
-		t.Errorf("suit = %v, want Club", suit)
-	}
-}
-
-func TestValidateChangeTrump_NotLevelRank(t *testing.T) {
-	// 两张改主牌不是级牌
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	c1 := Card{ID: 1, Suit: Diamond, Rank: R7} // 本队级牌是 7，这里是 9
-	c2 := Card{ID: 55, Suit: Diamond, Rank: R9}
-	_, err := ValidateChangeTrump(R7, joker, c1, c2)
-	if err == nil {
-		t.Error("ValidateChangeTrump() error = nil, want error (改主牌不是级牌)")
-	}
-}
-
-func TestValidateChangeTrump_DifferentSuits(t *testing.T) {
-	// 两张级牌花色不同
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	c1 := Card{ID: 0, Suit: Heart, Rank: R5}
-	c2 := Card{ID: 13, Suit: Spade, Rank: R5}
-	_, err := ValidateChangeTrump(R5, joker, c1, c2)
-	if err == nil {
-		t.Error("ValidateChangeTrump() error = nil, want error (级牌花色不一致)")
-	}
-}
-
-func TestValidateChangeTrump_NotJoker(t *testing.T) {
-	// 没有使用王
-	joker := Card{ID: 1, Suit: Diamond, Rank: R7} // 普通牌不是王
-	c1 := Card{ID: 0, Suit: Heart, Rank: R5}
-	c2 := Card{ID: 54, Suit: Heart, Rank: R5}
-	_, err := ValidateChangeTrump(R5, joker, c1, c2)
-	if err == nil {
-		t.Error("ValidateChangeTrump() error = nil, want error (必须用王)")
-	}
-}
-
-func TestValidateChangeTrump_ColorMismatch_BigJokerBlack(t *testing.T) {
-	// 红大王 + 黑级牌，颜色不匹配
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	c1 := Card{ID: 13, Suit: Spade, Rank: R5}
-	c2 := Card{ID: 67, Suit: Spade, Rank: R5}
-	_, err := ValidateChangeTrump(R5, joker, c1, c2)
-	if err == nil {
-		t.Error("ValidateChangeTrump() error = nil, want error (红大王配黑级牌)")
-	}
-}
-
-func TestValidateChangeTrump_ColorMismatch_SmallJokerRed(t *testing.T) {
-	// 黑小王 + 红级牌，颜色不匹配
-	joker := Card{ID: 102, Suit: SmallJoker, Rank: RSJ}
-	c1 := Card{ID: 0, Suit: Heart, Rank: R6}
-	c2 := Card{ID: 54, Suit: Heart, Rank: R6}
-	_, err := ValidateChangeTrump(R6, joker, c1, c2)
-	if err == nil {
-		t.Error("ValidateChangeTrump() error = nil, want error (黑小王配红级牌)")
-	}
-}
-
-func TestValidateChangeTrump_NotNormalCard(t *testing.T) {
-	// 级牌位置是王牌，非法
-	joker := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	c1 := Card{ID: 103, Suit: SmallJoker, Rank: RSJ} // 不能是小王
-	c2 := Card{ID: 157, Suit: SmallJoker, Rank: RSJ}
-	_, err := ValidateChangeTrump(R5, joker, c1, c2)
-	if err == nil {
-		t.Error("ValidateChangeTrump() error = nil, want error (改主牌不能是王牌)")
-	}
-}
-
-// ============================
-// ValidateAttackTrump 攻主校验
-// ============================
-
-func TestValidateAttackTrump_BigJokerPair_Success(t *testing.T) {
-	// 一对大王攻主
-	j1 := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	j2 := Card{ID: 158, Suit: BigJoker, Rank: RBJ}
-	err := ValidateAttackTrump(j1, j2)
-	if err != nil {
-		t.Fatalf("ValidateAttackTrump() error = %v, want nil", err)
-	}
-}
-
-func TestValidateAttackTrump_SmallJokerPair_Success(t *testing.T) {
-	// 一对小王攻主
-	j1 := Card{ID: 102, Suit: SmallJoker, Rank: RSJ}
-	j2 := Card{ID: 156, Suit: SmallJoker, Rank: RSJ}
-	err := ValidateAttackTrump(j1, j2)
-	if err != nil {
-		t.Fatalf("ValidateAttackTrump() error = %v, want nil", err)
-	}
-}
-
-func TestValidateAttackTrump_DifferentSuits(t *testing.T) {
-	// 大王+小王，不是同一花色
-	j1 := Card{ID: 104, Suit: BigJoker, Rank: RBJ}
-	j2 := Card{ID: 102, Suit: SmallJoker, Rank: RSJ}
-	err := ValidateAttackTrump(j1, j2)
-	if err == nil {
-		t.Error("ValidateAttackTrump() error = nil, want error (大王+小王不能攻主)")
-	}
-}
-
-func TestValidateAttackTrump_NotJoker(t *testing.T) {
-	// 普通牌不能攻主
-	j1 := Card{ID: 0, Suit: Heart, Rank: R5}
-	j2 := Card{ID: 54, Suit: Heart, Rank: R5}
-	err := ValidateAttackTrump(j1, j2)
-	if err == nil {
-		t.Error("ValidateAttackTrump() error = nil, want error (普通牌不能攻主)")
-	}
-}
-
-// ============================
 // Trump 系统辅助函数
 // ============================
 
@@ -434,5 +169,140 @@ func TestRankValue_DeckOrdering(t *testing.T) {
 
 	if rankValue(cardA, trump) != rankValue(cardB, trump) {
 		t.Error("同名牌 RankValue 应相同")
+	}
+}
+
+// ============================
+// ValidateCallTrumpV2 亮主校验
+// ============================
+
+func TestValidateCallTrumpV2_Success(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Spade, Rank: R2},
+		{ID: 11, Suit: Heart, Rank: R3},
+	}
+	err := ValidateCallTrumpV2(hand, 10, R2, map[int]bool{})
+	if err != nil {
+		t.Fatalf("ValidateCallTrumpV2() error = %v, want nil", err)
+	}
+}
+
+func TestValidateCallTrumpV2_WrongRank(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Spade, Rank: R2},
+	}
+	err := ValidateCallTrumpV2(hand, 10, R5, map[int]bool{})
+	if err == nil {
+		t.Error("expected error for wrong rank")
+	}
+}
+
+func TestValidateCallTrumpV2_AlreadyUsed(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Spade, Rank: R2},
+	}
+	err := ValidateCallTrumpV2(hand, 10, R2, map[int]bool{10: true})
+	if err == nil {
+		t.Error("expected error for already used card")
+	}
+}
+
+func TestValidateCallTrumpV2_NotFound(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Spade, Rank: R2},
+	}
+	err := ValidateCallTrumpV2(hand, 99, R2, map[int]bool{})
+	if err == nil {
+		t.Error("expected error for card not in hand")
+	}
+}
+
+// ============================
+// ValidateFightTrumpV2 反主校验
+// ============================
+
+func TestValidateFightTrumpV2_LevelPair(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Spade, Rank: R2},
+		{ID: 11, Suit: Spade, Rank: R2},
+	}
+	isJoker, suit, err := ValidateFightTrumpV2(hand, []int{10, 11}, map[int]bool{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if isJoker {
+		t.Error("level pair should not be joker pair")
+	}
+	if suit != Spade {
+		t.Errorf("suit = %v, want Spade", suit)
+	}
+}
+
+func TestValidateFightTrumpV2_BigJokerPair(t *testing.T) {
+	hand := []Card{
+		{ID: 106, Suit: BigJoker, Rank: RBJ},
+		{ID: 107, Suit: BigJoker, Rank: RBJ},
+	}
+	isJoker, _, err := ValidateFightTrumpV2(hand, []int{106, 107}, map[int]bool{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isJoker {
+		t.Error("big joker pair should be joker pair")
+	}
+}
+
+func TestValidateFightTrumpV2_DifferentSuits(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Spade, Rank: R2},
+		{ID: 20, Suit: Heart, Rank: R2},
+	}
+	_, _, err := ValidateFightTrumpV2(hand, []int{10, 20}, map[int]bool{})
+	if err == nil {
+		t.Error("expected error for level cards of different suits")
+	}
+}
+
+func TestValidateFightTrumpV2_WrongCount(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Spade, Rank: R2},
+	}
+	_, _, err := ValidateFightTrumpV2(hand, []int{10}, map[int]bool{})
+	if err == nil {
+		t.Error("expected error for single card")
+	}
+}
+
+// ============================
+// ValidateSelfProtect 自保校验
+// ============================
+
+func TestValidateSelfProtect_Success(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Heart, Rank: R2},
+	}
+	err := ValidateSelfProtect(hand, 10, Heart, R2, map[int]bool{})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestValidateSelfProtect_WrongSuit(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Heart, Rank: R2},
+	}
+	err := ValidateSelfProtect(hand, 10, Spade, R2, map[int]bool{})
+	if err == nil {
+		t.Error("expected error for wrong suit")
+	}
+}
+
+func TestValidateSelfProtect_WrongRank(t *testing.T) {
+	hand := []Card{
+		{ID: 10, Suit: Heart, Rank: R2},
+	}
+	err := ValidateSelfProtect(hand, 10, Heart, R5, map[int]bool{})
+	if err == nil {
+		t.Error("expected error for wrong rank")
 	}
 }
