@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useGameStore } from '../../store/game'
 
 const game = useGameStore()
@@ -7,20 +7,38 @@ const game = useGameStore()
 const wsBase = ref(import.meta.env.VITE_WS_URL || 'ws://localhost:8080/ws')
 const roomId = ref('solo')
 
-// 允许为空：为空则后端生成 anon-xxx
 const uid = ref(localStorage.getItem('uid') ?? '')
+
+const statusLabel = computed(() => {
+  switch (game.wsStatus) {
+    case 'connecting': return '连接中...'
+    case 'open': return '已连接'
+    case 'reconnecting': return '重连中...'
+    case 'closed': return '已断开'
+    default: return ''
+  }
+})
+
+const statusColor = computed(() => {
+  switch (game.wsStatus) {
+    case 'connecting':
+    case 'reconnecting': return '#f0a030'
+    case 'open': return '#40c040'
+    case 'closed': return '#e04040'
+    default: return '#888'
+  }
+})
 
 function connect() {
   const room = encodeURIComponent(roomId.value.trim() || 'default')
   const u = uid.value.trim()
 
-  // 只要用户填了，就传 uid；为空就不传，走后端默认
   const url =
       u.length > 0
           ? `${wsBase.value}?room=${room}&uid=${encodeURIComponent(u)}`
           : `${wsBase.value}?room=${room}`
 
-  localStorage.setItem('uid', u) // 记住上次输入（可为空）
+  localStorage.setItem('uid', u)
   game.connect(url)
 }
 </script>
@@ -44,9 +62,13 @@ function connect() {
       <input v-model="wsBase" />
     </div>
 
-    <button @click="connect">
-      连接
-    </button>
+    <div class="row">
+      <button @click="connect">连接</button>
+      <span v-if="statusLabel" class="status">
+        <span class="dot" :style="{ background: statusColor }"></span>
+        {{ statusLabel }}
+      </span>
+    </div>
 
   </div>
 </template>
@@ -126,6 +148,21 @@ button:hover {
   font-size: 12px;
   color: var(--text-muted);
   border-top: 1px solid rgba(2, 2, 2, 0.6);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
 }
 
 </style>

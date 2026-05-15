@@ -17,7 +17,7 @@ export const useGameStore = defineStore('game', {
 
         messages: [] as MessageItem[],
         _msgId: 0,
-        wsStatus: 'idle' as 'idle' | 'connecting' | 'open' | 'closed',
+        wsStatus: 'idle' as 'idle' | 'connecting' | 'open' | 'closed' | 'reconnecting',
 
     }),
 
